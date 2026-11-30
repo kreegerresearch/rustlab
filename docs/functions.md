@@ -3321,10 +3321,11 @@ scatter(t, noise, "Noise vs Time")
 - Press any key to close.
 
 ### `imagesc(M)` / `imagesc(M, colormap)`
-Display a matrix as a false-color heatmap in the terminal. Each cell is colored according to its magnitude using the specified colormap. Supported colormaps: `"viridis"` (default), `"jet"`, `"hot"`, `"gray"`.
+Display a matrix as a false-color heatmap. Each cell is colored according to its magnitude using the specified colormap. Supported colormaps: `"viridis"` (default), `"jet"`, `"hot"`, `"gray"`. Alone, axes use cell indices (`0..ncols-1`, `0..nrows-1`), matching MATLAB `imagesc(C)`. Under `hold on` with a `quiver` / `contour` / `streamplot` overlay, every backend (SVG, PNG, PDF, HTML/Plotly, viewer) places the heatmap in that overlay's world coordinates so field arrows line up with the image — the electrostatics notebook pattern.
 ```
 imagesc(spectrogram_matrix)
 imagesc(M, "jet")
+hold on; imagesc(V); quiver(X, Y, Ex, Ey);   % heatmap shares X/Y axes
 ```
 
 ### `heatmap(M)` / `heatmap(M, "title")` / `heatmap(xlabels, ylabels, M [, "title" [, colormap]])`
@@ -3444,7 +3445,7 @@ quiver(U, V);                       % shortcut — indexed axes
 quiver(x(1:5:end), y(1:5:end), U(1:5:end, 1:5:end), V(1:5:end, 1:5:end));
 ```
 
-Under `hold on`, quiver overlays stack on top of `imagesc` heatmaps and `contour` traces, and a `plot` / `scatter` / `stem` series is drawn on top of all of them in every backend (SVG, PNG, PDF, HTML, viewer). Without a heatmap, the axes grow to include the series. NaN entries in `U` or `V` skip that cell.
+Under `hold on`, quiver overlays stack on top of `imagesc` heatmaps and `contour` traces, and a `plot` / `scatter` / `stem` series is drawn on top of all of them in every backend (SVG, PNG, PDF, HTML, viewer). When the quiver's `X`/`Y` are physical coordinates, the held `imagesc` is stretched onto those axes (all backends, including Plotly HTML) so the arrows are visible — not left on cell indices. Without a heatmap, the axes grow to include the series. NaN entries in `U` or `V` skip that cell.
 ```
 quiver(X, Y, -Y, X);
 hold on;

@@ -6,6 +6,11 @@ several PRs while that version is current. **Breaking / behavior changes**
 get their own subsection with migration guidance — downstream script owners
 should re-validate against those entries when upgrading.
 
+## 0.3.105
+
+### Fixed
+- **`imagesc` + `hold on` + `quiver` (and contour / streamplot) in HTML / notebook watch.** SVG, PNG, PDF, and the live viewer already stretched the heatmap into the overlay's world coordinates so arrows lined up with the field. Plotly left bare `imagesc` on default cell indices (`0..n-1`) while the quiver lived in physical units (e.g. `meshgrid` metres), so every arrow collapsed into a corner of a large image and disappeared — the `examples/notebooks/electrostatics.md` field plot. HTML now emits brick-edge `x` / `y` on the heatmap whenever a quiver, contour, or streamplot overlay is present, matching the SVG stretch. Bare `imagesc(C)` (no overlay) is unchanged.
+
 ## 0.3.104
 
 ### Performance

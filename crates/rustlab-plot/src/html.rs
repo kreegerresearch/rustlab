@@ -195,6 +195,58 @@ fn panel_has_colorbar(panel: &crate::figure::SubplotState) -> bool {
     panel.contours.iter().any(|c| c.filled)
 }
 
+/// World-coordinate extent of the first contour / quiver / streamline
+/// overlay, matching `file::render_heatmap_and_contours_to_backend`.
+///
+/// When `imagesc` is held under one of these overlays, Plotly must place
+/// the heatmap on the same axes as the arrows/contours — otherwise the
+/// heatmap keeps default cell indices (0..n−1) while the overlay lives in
+/// physical units and the arrows vanish into a corner (electrostatics
+/// notebook regression).
+fn overlay_world_bounds(panel: &crate::figure::SubplotState) -> Option<(f64, f64, f64, f64)> {
+    let finite_bounds = |xs: &[f64]| -> Option<(f64, f64)> {
+        let mut lo = f64::INFINITY;
+        let mut hi = f64::NEG_INFINITY;
+        for &v in xs {
+            if v.is_finite() {
+                lo = lo.min(v);
+                hi = hi.max(v);
+            }
+        }
+        if lo.is_finite() && hi.is_finite() && (hi - lo).abs() >= 1e-12 {
+            Some((lo, hi))
+        } else {
+            None
+        }
+    };
+    if let Some(cd) = panel.contours.first() {
+        let (xmin, xmax) = finite_bounds(&cd.x)?;
+        let (ymin, ymax) = finite_bounds(&cd.y)?;
+        return Some((xmin, xmax, ymin, ymax));
+    }
+    if let Some(qd) = panel.quivers.first() {
+        let (xmin, xmax) = finite_bounds(&qd.x)?;
+        let (ymin, ymax) = finite_bounds(&qd.y)?;
+        return Some((xmin, xmax, ymin, ymax));
+    }
+    if let Some(sd) = panel.streamlines.first() {
+        let (xmin, xmax) = finite_bounds(&sd.x)?;
+        let (ymin, ymax) = finite_bounds(&sd.y)?;
+        return Some((xmin, xmax, ymin, ymax));
+    }
+    None
+}
+
+/// Cell-edge coordinates of length `n_cells + 1` spanning `[lo, hi]`, for
+/// Plotly heatmaps in brick-edge mode (matches SVG's stretch-to-overlay).
+fn overlay_edge_coords(lo: f64, hi: f64, n_cells: usize) -> Vec<f64> {
+    if n_cells == 0 {
+        return Vec::new();
+    }
+    let step = (hi - lo) / n_cells as f64;
+    (0..=n_cells).map(|i| lo + i as f64 * step).collect()
+}
+
 /// Colour-bar slot for this panel, in paper coordinates, so a bar stays
 /// beside its own subplot instead of spanning the whole figure.
 fn colorbar_attr(g: &PanelGeom, text: &str) -> String {
@@ -450,10 +502,30 @@ yaxis{ax}: {{ domain: [{y0:.4}, {y1:.4}], anchor: "{x_id}", automargin: true, ti
                         (Some(a), Some(b)) if a < b => format!(", zmin: {a}, zmax: {b}"),
                         _ => String::new(),
                     };
+                    // Under `hold on` with quiver/contour/streamplot, stretch
+                    // the imagesc into the overlay's world frame (SVG already
+                    // does this). Bare imagesc keeps Plotly's default cell
+                    // indices so MATLAB `imagesc(C)` axes stay unchanged.
+                    let xy_fields = if let Some((x_lo, x_hi, y_lo, y_hi)) =
+                        overlay_world_bounds(panel)
+                    {
+                        let nrows = hm.z.len();
+                        let ncols = hm.z.first().map(|r| r.len()).unwrap_or(0);
+                        let x_edges = overlay_edge_coords(x_lo, x_hi, ncols);
+                        let y_edges = overlay_edge_coords(y_lo, y_hi, nrows);
+                        format!(
+                            ", x: {x}, y: {y}",
+                            x = json_f64_array(&x_edges),
+                            y = json_f64_array(&y_edges),
+                        )
+                    } else {
+                        String::new()
+                    };
                     traces.push_str(&format!(
-                        r#"{{ z: {z}, type: "heatmap", colorscale: "{cmap}", showscale: true{cbar}{zr}, xaxis: "{xa}", yaxis: "{ya}" }},
+                        r#"{{ z: {z}{xy}, type: "heatmap", colorscale: "{cmap}", showscale: true{cbar}{zr}, xaxis: "{xa}", yaxis: "{ya}" }},
 "#,
                         z = z_json,
+                        xy = xy_fields,
                         cmap = plotly_cmap,
                         zr = zrange,
                         xa = xaxis_ref,
@@ -1433,6 +1505,110 @@ mod tests {
         assert!(
             div.contains("0.25,0.5,0.75"),
             "line samples missing:\n{div}"
+        );
+    }
+
+    /// Regression: `imagesc` + `hold on` + `quiver` (the electrostatics
+    /// notebook pattern). SVG already stretches the heatmap into the
+    /// quiver's world coordinates; HTML used to leave `imagesc` on default
+    /// cell indices (0..n-1) while the arrows lived in physical units, so
+    /// every arrow collapsed into a 1×1 corner of a 100×100 image and
+    /// vanished. The heatmap must carry `x`/`y` edges matching the
+    /// overlay, and the quiver scatter must follow the heatmap in the
+    /// Plotly data array so it paints on top.
+    #[test]
+    fn imagesc_with_quiver_emits_heatmap_world_xy_then_arrows() {
+        let mut fig = FigureState::new();
+        let sp = fig.current_mut();
+        sp.heatmap = Some(HeatmapData {
+            z: vec![vec![0.0, 1.0, 2.0], vec![3.0, 4.0, 5.0], vec![6.0, 7.0, 8.0]],
+            colorscale: "viridis".to_string(),
+            kind: crate::figure::HeatmapKind::Imagesc,
+            ..Default::default()
+        });
+        // Quiver sample points in [0.1, 0.9] — deliberately far from the
+        // default imagesc cell indices 0..2.
+        sp.quivers.push(crate::figure::QuiverData {
+            x: vec![0.1, 0.5, 0.9],
+            y: vec![0.1, 0.5, 0.9],
+            u: vec![
+                vec![1.0, 0.0, -1.0],
+                vec![0.5, 0.0, -0.5],
+                vec![0.0, 0.0, 0.0],
+            ],
+            v: vec![
+                vec![0.0, 1.0, 0.0],
+                vec![0.0, 0.5, 0.0],
+                vec![0.0, 0.0, 0.0],
+            ],
+            scale: 1.0,
+            color: Some(SeriesColor::Cyan),
+            title: None,
+        });
+        let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
+
+        let hm = div
+            .find(r#"type: "heatmap""#)
+            .expect("heatmap trace missing");
+        let sc = div
+            .find(r#"type: "scatter""#)
+            .expect("quiver scatter missing");
+        assert!(
+            hm < sc,
+            "quiver must follow heatmap in the data array so arrows paint on top:\n{div}"
+        );
+
+        // Pull the heatmap object that ends at `type: "heatmap"`.
+        let hm_obj_start = div[..hm].rfind('{').expect("heatmap object");
+        let hm_obj = &div[hm_obj_start..hm];
+        assert!(
+            hm_obj.contains("x:"),
+            "imagesc under a quiver overlay must emit world-coordinate x edges:\n{hm_obj}"
+        );
+        assert!(
+            hm_obj.contains("y:"),
+            "imagesc under a quiver overlay must emit world-coordinate y edges:\n{hm_obj}"
+        );
+
+        // Edge vectors of length ncols+1 / nrows+1 spanning the quiver
+        // sample extent [0.1, 0.9] (matches SVG's stretch-to-overlay).
+        assert!(
+            hm_obj.contains("x: [0.1,") && hm_obj.contains(",0.9]"),
+            "heatmap x edges must span the quiver world x [0.1, 0.9]:\n{hm_obj}"
+        );
+        assert!(
+            hm_obj.contains("y: [0.1,") && hm_obj.contains(",0.9]"),
+            "heatmap y edges must span the quiver world y [0.1, 0.9]:\n{hm_obj}"
+        );
+
+        // Quiver stroke coordinates must stay in that same world frame
+        // (a regression that re-indexed arrows onto cell indices would fail).
+        let sc_obj_start = div[..sc].rfind('{').expect("scatter object");
+        let sc_obj = &div[sc_obj_start..sc];
+        assert!(
+            sc_obj.contains("0.1") && sc_obj.contains("0.9"),
+            "quiver strokes must remain in world coordinates:\n{sc_obj}"
+        );
+    }
+
+    #[test]
+    fn imagesc_alone_keeps_default_cell_axes() {
+        // Without an overlay, imagesc must NOT invent world x/y — Plotly's
+        // default cell indices match MATLAB `imagesc(C)`.
+        let mut fig = FigureState::new();
+        fig.current_mut().heatmap = Some(HeatmapData {
+            z: vec![vec![0.0, 1.0], vec![2.0, 3.0]],
+            colorscale: "viridis".to_string(),
+            kind: crate::figure::HeatmapKind::Imagesc,
+            ..Default::default()
+        });
+        let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
+        let hm = div.find(r#"type: "heatmap""#).expect("heatmap");
+        let hm_obj_start = div[..hm].rfind('{').unwrap();
+        let hm_obj = &div[hm_obj_start..hm];
+        assert!(
+            !hm_obj.contains("x:") && !hm_obj.contains("y:"),
+            "bare imagesc must leave Plotly on default cell indices:\n{hm_obj}"
         );
     }
 }
