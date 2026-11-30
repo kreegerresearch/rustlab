@@ -896,6 +896,10 @@ list with descriptions, or jump straight to a notebook:
 | [template_interpolation.md](examples/notebooks/template_interpolation.md) | [view](gallery/template_interpolation.md) | `${expr}` interpolation with format specs |
 | [multi_notebook.md](examples/notebooks/multi_notebook.md) | [view](gallery/multi_notebook.md) | Directory rendering and cross-notebook links |
 | [comm/viterbi_fec.md](examples/notebooks/comm/viterbi_fec.md) | [view](gallery/comm/viterbi_fec.md) | Convolutional code + soft-decision Viterbi decoder (script, then `poly2trellis` / `vitdec`): BER vs. Eb/N0 at four coding rates, coding gain, hard vs. soft |
+| [sparameters_intro.md](examples/notebooks/sparameters_intro.md) | [view](gallery/sparameters_intro.md) | RF S-parameters: Touchstone load, S↔Z/Y/T/ABCD, cascade, de-embed, Smith chart |
+| [amplifier_analysis.md](examples/notebooks/amplifier_analysis.md) | [view](gallery/amplifier_analysis.md) | RF amplifier review: `rfplot`, VSWR, Rollett K / µ, Γms/Γml, gain circles |
+| [l_network_matching.md](examples/notebooks/l_network_matching.md) | [view](gallery/l_network_matching.md) | L-network match ($Z_L=25-j30\,\Omega$ → $50\,\Omega$): both topologies, Smith paths, $|S_{11}|$ bandwidth |
+| [single_stub_tuning.md](examples/notebooks/single_stub_tuning.md) | [view](gallery/single_stub_tuning.md) | Single-stub shunt tuner (Pozar): $d/\lambda$, open/short $\ell/\lambda$, Smith path, bandwidth |
 
 Render everything locally:
 
