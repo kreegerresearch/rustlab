@@ -6,6 +6,13 @@ several PRs while that version is current. **Breaking / behavior changes**
 get their own subsection with migration guidance — downstream script owners
 should re-validate against those entries when upgrading.
 
+## 0.3.107
+
+### Added
+- **`smith(..., "DisplayName", name)`** (alias `"label"`): MATLAB-style legend text for a single-trace `smith` call. Overrides the default `"Γ"` (raw gamma) / `"Sij"` labels. An empty string hides the series from the legend. Multi-trace `smith(s)` (default S11+S22) errors — name one port with `smith(s, i, j)` first.
+- **L-network impedance matching notebook** (`examples/notebooks/l_network_matching.md`): match $Z_L = 25 - j30\,\Omega$ to $Z_0 = 50\,\Omega$ at 1 GHz with both series-first and shunt-first topologies (two sign solutions each). Analytic $Q$, $x$, $b$ design equations, $L$/$C$ conversion, Smith-chart constant-$r$ / constant-$g$ paths (ZY grid, gold load marker, named arcs), and a frequency sweep of $|S_{11}|$ / return loss comparing bandwidth. Assertions pin $z_{\mathrm{in}} = 1$ and a null at $f_0$.
+- **Single-stub tuning notebook** (`examples/notebooks/single_stub_tuning.md`): Pozar-style shunt open/short stub match of $Z_L = 100 + j80\,\Omega$ to $50\,\Omega$. Analytic $d/\lambda$ (both $g=1$ intersections) and $\ell/\lambda$ for open and short stubs, Smith-chart $|\Gamma|$-circle + constant-$g$ paths (ZY grid, gold load, named legend), and $|S_{11}|$ sweeps comparing the four solutions. Assertions check the match and the Pozar Ex 5.2 $d/\lambda$ anchors.
+
 ## 0.3.106
 
 ### Breaking / behavior changes

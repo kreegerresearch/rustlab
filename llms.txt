@@ -45,7 +45,7 @@ interrupt (Ctrl-C or `q` on a live figure).
 - [examples/](examples/): 89 runnable .rlab scripts, grouped by toolbox
   (language, math, linalg, stats, sparse, dsp, spectral, controls, rf, pde,
   plot, audio), plus a helper under notebooks
-- [gallery/](gallery/): 40 rendered notebooks with inline plots, browsable on GitHub
+- [gallery/](gallery/): rendered notebooks with inline plots, browsable on GitHub (includes RF matching: `l_network_matching`, `single_stub_tuning`)
   (`README.md` is the index; `_setup.md` is a partial, not a standalone page)
 
 ## Programmatic discovery
