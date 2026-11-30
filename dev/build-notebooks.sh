@@ -41,6 +41,20 @@ mkdir -p "$gallery_dir"
     --format markdown \
     --output "$gallery_dir"
 
+# Markdown emission leaves prose-image paths as written in the source
+# (e.g. `![…](schematic.svg)`). Copy sibling image assets from each
+# nested notebook folder into the matching gallery folder so GitHub's
+# rendered gallery `.md` can resolve them. HTML/PDF already copy into
+# `plots/<stem>/prose-N.*` via ProseAssets.
+while IFS= read -r -d '' asset; do
+    rel="${asset#"$src_dir"/}"
+    dest="$gallery_dir/$rel"
+    mkdir -p "$(dirname "$dest")"
+    cp -f "$asset" "$dest"
+done < <(find "$src_dir" -type f \( \
+    -name '*.svg' -o -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' -o -name '*.gif' -o -name '*.webp' \
+\) -print0)
+
 # Interactive HTML build (one .html per notebook, a shared gallery/assets/
 # tree for Plotly + KaTeX, and a generated index.html with prev/next
 # navigation). Lands alongside the .md files in gallery/; gitignore

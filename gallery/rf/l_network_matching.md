@@ -77,6 +77,14 @@ shunt susceptance cannot change the real part of $y$. Matching therefore
 requires reaching the unit-resistance or unit-conductance circle with one
 element, then cancelling the leftover imaginary part with the other.
 
+The schematics below show one L–C solution of each topology at $f_0$
+(values computed later in the notebook). Source on the left, load on the
+right; the light card keeps strokes readable on both mocha and latte.
+
+![Series-first L-network: Z0, series 8.754 nH, shunt 3.183 pF, ZL](l_network_series_first.svg)
+
+![Shunt-first L-network: Z0, series 6.786 pF, shunt 5.817 nH, ZL](l_network_shunt_first.svg)
+
 ### Analytic design — series-first
 
 With the series arm next to the load, $z_d = r_L + j(x_L + x)$ and the
@@ -321,19 +329,20 @@ clf
 smith(gL_load, "DisplayName", "load Z_L", "Color", "gold", "grid", "ZY")
 hold on
 
-p1 = const_g_path(gL, bL, bL + b_sh(1), n_arc);
-smith(p1, "DisplayName", "shunt C (constant g)", "Color", "c")
-y_mid = gL + j*(bL + b_sh(1));
+% Sol 2: shunt L + series C (mixed L–C pair; sol 1 is two inductors).
+p1 = const_g_path(gL, bL, bL + b_sh(2), n_arc);
+smith(p1, "DisplayName", "shunt L (constant g)", "Color", "c")
+y_mid = gL + j*(bL + b_sh(2));
 marker(z2g(1/y_mid), "after shunt", "Color", "c")
 
-p2 = const_r_path(1, imag(1/y_mid), imag(1/y_mid) + x_sh(1), n_arc);
-smith(p2, "DisplayName", "series L (constant r=1)", "Color", "m")
+p2 = const_r_path(1, imag(1/y_mid), imag(1/y_mid) + x_sh(2), n_arc);
+smith(p2, "DisplayName", "series C (constant r=1)", "Color", "m")
 marker(0, "matched", "Color", "m")
-title("Shunt-first sol 1 — constant-g then constant-r to centre")
+title("Shunt-first sol 2 — constant-g then constant-r to centre")
 ```
 
 <!-- rustlab:output-start -->
-![plot 2](plots/l_network_matching/plot-2-f021a5a7.svg)
+![plot 2](plots/l_network_matching/plot-2-2f803385.svg)
 
 <!-- rustlab:output-end -->
 
@@ -463,4 +472,4 @@ transformation keeps more bandwidth.
 A three-element network (Π or T) can match any passive $Z_L$ with a
 chosen $Q$, at the cost of one more degree of freedom. Single-stub
 tuning — a distributed alternative that also lands on the $g=1$ circle —
-is the companion notebook `single_stub_tuning.md`.
+is the companion notebook [`single_stub_tuning.md`](single_stub_tuning.md).

@@ -69,7 +69,8 @@ rustlab/
 │   │   ├── tcp.sh            # socat/nc TCP streaming (cross-platform)
 │   │   └── test_filter.sh    # CI-friendly end-to-end test (no mic/speakers)
 │   └── notebooks/          # source `.md` notebooks rendered by `rustlab-notebook`
-│       └── comm/           # communications notebooks (convolutional codes + Viterbi FEC)
+│       ├── comm/           # communications notebooks (convolutional codes + Viterbi FEC)
+│       └── rf/             # RF matching notebooks (L-network, single-stub) + SVG schematics
 └── docs/
     ├── agent-guide.md      # AI-agent usage guide — execution model, language rules, pitfalls, workflows; "Script style for agents" is the .rlab style section
     ├── coding-guidelines.md # human-first style for .rlab scripts and notebooks

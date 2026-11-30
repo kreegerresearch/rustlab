@@ -50,6 +50,8 @@ examples/notebooks/*.s2p
 # Design mockups are source, not generated notebook HTML.
 !dev/plans/mockups/**/*.html
 !dev/plans/mockups/**/*.svg
+# Hand-authored notebook schematics (RF matching, etc.) next to sources.
+!examples/notebooks/**/*.svg
 
 # Notebook rendered output — sources live at examples/notebooks/*.md.
 # `make notebooks` writes everything into gallery/:
@@ -65,6 +67,7 @@ gallery/*.html
 gallery/*.gif
 # Vendored Plotly + KaTeX copied beside gallery HTML (~5 MB, once).
 gallery/assets/
+gallery/**/assets/
 !gallery/
 !gallery/**/*.svg
 # Mermaid's content-addressed SVG cache. HTML inlines the diagram and
