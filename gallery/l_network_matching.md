@@ -291,48 +291,49 @@ end
 n_arc = 64;
 
 % --- Series-first, solution 1 (inductive series, capacitive shunt) ---
+% ZY grid: series arm is constant-r; shunt arm is constant-g (admittance).
+% Gold load marker stays readable on mocha/macchiato/frappe and Latte/PDF.
 clf
-smith(gL_load, "Color", "k")
+smith(gL_load, "DisplayName", "load Z_L", "Color", "gold", "grid", "ZY")
 hold on
-marker(gL_load, "ZL", "Color", "k")
 
 p1 = const_r_path(rL, xL, xL + x_sf(1), n_arc);
-smith(p1, "Color", "c")
+smith(p1, "DisplayName", "series L (constant r)", "Color", "c")
 z_mid = rL + j*(xL + x_sf(1));
 g_mid = 1 / z_mid;
 marker(z2g(z_mid), "after series", "Color", "c")
 
 p2 = const_g_path(real(g_mid), imag(g_mid), imag(g_mid) + b_sf(1), n_arc);
-smith(p2, "Color", "m")
+smith(p2, "DisplayName", "shunt C (constant g=1)", "Color", "m")
 marker(0, "matched", "Color", "m")
 title("Series-first sol 1 — constant-r then constant-g to centre")
 ```
 
 <!-- rustlab:output-start -->
-![plot 1](plots/l_network_matching/plot-1-758114d8.svg)
+![plot 1](plots/l_network_matching/plot-1-06388d95.svg)
 
 <!-- rustlab:output-end -->
 
 ```rustlab
 % --- Shunt-first, solution 1 ---
+% ZY grid highlights the constant-g shunt step on the admittance circles.
 clf
-smith(gL_load, "Color", "k")
+smith(gL_load, "DisplayName", "load Z_L", "Color", "gold", "grid", "ZY")
 hold on
-marker(gL_load, "ZL", "Color", "k")
 
 p1 = const_g_path(gL, bL, bL + b_sh(1), n_arc);
-smith(p1, "Color", "c")
+smith(p1, "DisplayName", "shunt C (constant g)", "Color", "c")
 y_mid = gL + j*(bL + b_sh(1));
 marker(z2g(1/y_mid), "after shunt", "Color", "c")
 
 p2 = const_r_path(1, imag(1/y_mid), imag(1/y_mid) + x_sh(1), n_arc);
-smith(p2, "Color", "m")
+smith(p2, "DisplayName", "series L (constant r=1)", "Color", "m")
 marker(0, "matched", "Color", "m")
 title("Shunt-first sol 1 — constant-g then constant-r to centre")
 ```
 
 <!-- rustlab:output-start -->
-![plot 2](plots/l_network_matching/plot-2-6ce27413.svg)
+![plot 2](plots/l_network_matching/plot-2-f021a5a7.svg)
 
 <!-- rustlab:output-end -->
 

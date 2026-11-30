@@ -17321,6 +17321,58 @@ mod sparameters_phase3_tests {
     }
 
     #[test]
+    fn smith_display_name_overrides_the_default_gamma_legend() {
+        // Matching-network paths used to all show as bare "Γ" in the legend.
+        let state = smith_figure_state(
+            "g = [0.5, 0.4 + 0.1*j];
+             smith(g, \"DisplayName\", \"series L (constant r)\", \"Color\", \"c\");
+             hold on;
+             smith([0.3, 0.2], \"label\", \"shunt C (constant g)\", \"Color\", \"m\");
+             hold off;",
+        );
+        let sp = state.current();
+        let labels: Vec<&str> = sp.series.iter().map(|s| s.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            vec!["series L (constant r)", "shunt C (constant g)"],
+            "DisplayName / label must replace the default Γ legend entry"
+        );
+        assert!(matches!(sp.series[0].color, rustlab_plot::SeriesColor::Cyan));
+        assert!(matches!(
+            sp.series[1].color,
+            rustlab_plot::SeriesColor::Magenta
+        ));
+    }
+
+    #[test]
+    fn smith_empty_display_name_hides_the_legend_entry() {
+        let state = smith_figure_state(
+            "smith([0.5, 0.4], \"DisplayName\", \"\"); marker(0, \"matched\", \"Color\", \"gold\");",
+        );
+        let sp = state.current();
+        let named: Vec<&str> = sp
+            .series
+            .iter()
+            .filter(|s| !s.label.is_empty())
+            .map(|s| s.label.as_str())
+            .collect();
+        assert_eq!(named, vec!["matched"]);
+    }
+
+    #[test]
+    fn smith_display_name_on_multi_trace_sparameters_is_an_error() {
+        let err = run_err(
+            "S = zeros3(2, 2, 2); S(:, 1, 1) = 0.2; S(:, 2, 2) = 0.3;
+             s = sparameters(S, [1e9, 2e9]);
+             smith(s, \"DisplayName\", \"both\");",
+        );
+        assert!(
+            err.contains("DisplayName") && (err.contains("single") || err.contains("S11")),
+            "msg: {err}"
+        );
+    }
+
+    #[test]
     fn marker_at_origin_lands_at_chart_center() {
         // Smoke: marker(0) → scatter point at (0, 0).
         let state = smith_figure_state("smith(0.5); marker(0.0, \"center\");");

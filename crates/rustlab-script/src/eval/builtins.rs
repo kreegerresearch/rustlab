@@ -17634,14 +17634,22 @@ fn warn_smith_outside(name: &str, label: &str, gamma: &CVector) {
     }
 }
 
-/// Parse the optional `("grid", "Z" | "Y" | "ZY")` name-value pair from a
-/// trailing arg slice. Default: impedance grid.
+/// Optional trailing name-value pairs for `smith`: `"grid"`, `"Color"`, and
+/// `"DisplayName"` / `"label"` (MATLAB-style legend text for a single trace).
 fn parse_smith_options(
     args: &[Value],
-) -> Result<(Option<rustlab_plot::smith::SmithGrid>, Option<SeriesColor>), ScriptError> {
+) -> Result<
+    (
+        Option<rustlab_plot::smith::SmithGrid>,
+        Option<SeriesColor>,
+        Option<String>,
+    ),
+    ScriptError,
+> {
     use rustlab_plot::smith::SmithGrid;
     let mut grid = None;
     let mut color = None;
+    let mut display_name = None;
     let mut i = 0;
     while i < args.len() {
         let key = args[i]
@@ -17654,6 +17662,14 @@ fn parse_smith_options(
         }
         match key.to_ascii_lowercase().as_str() {
             "color" | "colour" => color = Some(parse_color_value("smith", &args[i + 1])?),
+            "displayname" | "display_name" | "label" => {
+                let v = args[i + 1].to_str().map_err(|e| {
+                    ScriptError::type_err(format!(
+                        "smith: 'DisplayName' value must be a string: {e}"
+                    ))
+                })?;
+                display_name = Some(v);
+            }
             "grid" => {
                 let v = args[i + 1].to_str().map_err(|e| {
                     ScriptError::type_err(format!("smith: 'grid' value must be a string: {e}"))
@@ -17666,13 +17682,13 @@ fn parse_smith_options(
             }
             other => {
                 return Err(ScriptError::type_err(format!(
-                    "smith: unknown option '{other}' (supported: \"grid\", \"Color\")"
+                    "smith: unknown option '{other}' (supported: \"grid\", \"Color\", \"DisplayName\")"
                 )));
             }
         }
         i += 2;
     }
-    Ok((grid, color))
+    Ok((grid, color, display_name))
 }
 
 /// `smith(...)` — render a Smith chart of one or more reflection-coefficient
@@ -17692,11 +17708,19 @@ fn builtin_smith(args: Vec<Value>) -> Result<Value, ScriptError> {
     // Split positional args from trailing name-value option pairs.
     // The form `smith(s, "grid", "Z")` and `smith(s, i, j, "grid", "Z")` are
     // both supported. Heuristic: pairs of (Str, *) at the tail are options.
+    const SMITH_OPTION_KEYS: &[&str] = &[
+        "grid",
+        "color",
+        "colour",
+        "displayname",
+        "display_name",
+        "label",
+    ];
     let mut positional_end = args.len();
     while positional_end >= 2 {
         let key_idx = positional_end - 2;
         if matches!(args[key_idx], Value::Str(_))
-            && ["grid", "color", "colour"].iter().any(|k| {
+            && SMITH_OPTION_KEYS.iter().any(|k| {
                 args[key_idx]
                     .to_str()
                     .map(|s| s.eq_ignore_ascii_case(k))
@@ -17710,10 +17734,10 @@ fn builtin_smith(args: Vec<Value>) -> Result<Value, ScriptError> {
     }
     let positional = &args[..positional_end];
     let options = &args[positional_end..];
-    let (grid_opt, color) = parse_smith_options(options)?;
+    let (grid_opt, color, display_name) = parse_smith_options(options)?;
 
     // Resolve positional args into one or more (label, gamma) traces.
-    let traces: Vec<(String, CVector)> = match positional.len() {
+    let mut traces: Vec<(String, CVector)> = match positional.len() {
         1 => match &positional[0] {
             // String → Touchstone path
             Value::Str(path) => {
@@ -17764,6 +17788,20 @@ fn builtin_smith(args: Vec<Value>) -> Result<Value, ScriptError> {
             )))
         }
     };
+
+    // MATLAB smithplot DisplayName: one legend string for one series. An
+    // empty string hides the entry (same as plot with no label). A multi-
+    // trace call (default S11+S22) must use smith(s, i, j) first.
+    if let Some(name) = display_name {
+        if traces.len() != 1 {
+            return Err(ScriptError::runtime(
+                "smith: DisplayName applies to a single trace; use smith(s, i, j) \
+                 (or smith(gamma)) before naming the series"
+                    .to_string(),
+            ));
+        }
+        traces[0].0 = name;
+    }
 
     // A new chart unless `hold on` is set and this subplot is already a
     // Smith chart, as with MATLAB's smithplot under hold on.

@@ -252,18 +252,19 @@ if b_rem(1) < 0
 end
 G_junc = G_pts(k_plot);
 
+% ZY grid: line rotation is constant-|Γ|; stub cancel rides constant g=1.
+% Gold load marker stays readable on mocha/macchiato/frappe and Latte/PDF.
 clf
-smith(GammaL, "Color", "k")
+smith(GammaL, "DisplayName", "load Z_L", "Color", "gold", "grid", "ZY")
 hold on
-marker(GammaL, "ZL", "Color", "k")
 
 rot = const_mag_path(GammaL, G_junc, 80);
-smith(rot, "Color", "c")
+smith(rot, "DisplayName", "line rotation (constant |Γ|)", "Color", "c")
 marker(G_junc, "g=1 junction", "Color", "c")
 
 y_j = (1 - G_junc) / (1 + G_junc);
 cancel = const_g_path(1, imag(y_j), 0, 64);
-smith(cancel, "Color", "m")
+smith(cancel, "DisplayName", "stub (constant g=1)", "Color", "m")
 marker(0, "matched", "Color", "m")
 title(sprintf("Single-stub path — d/λ = %.4f, stub cancels b = %+.3f", ...
               d_over_lam(k_plot), b_rem(k_plot)))
@@ -275,15 +276,14 @@ k_plot = 3 - k_plot;
 G_junc = G_pts(k_plot);
 
 clf
-smith(GammaL, "Color", "k")
+smith(GammaL, "DisplayName", "load Z_L", "Color", "gold", "grid", "ZY")
 hold on
-marker(GammaL, "ZL", "Color", "k")
 rot = const_mag_path(GammaL, G_junc, 80);
-smith(rot, "Color", "c")
+smith(rot, "DisplayName", "line rotation (constant |Γ|)", "Color", "c")
 marker(G_junc, "g=1 junction", "Color", "c")
 y_j = (1 - G_junc) / (1 + G_junc);
 cancel = const_g_path(1, imag(y_j), 0, 64);
-smith(cancel, "Color", "m")
+smith(cancel, "DisplayName", "stub (constant g=1)", "Color", "m")
 marker(0, "matched", "Color", "m")
 title(sprintf("Single-stub path — d/λ = %.4f, stub cancels b = %+.3f", ...
               d_over_lam(k_plot), b_rem(k_plot)))

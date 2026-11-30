@@ -4151,6 +4151,8 @@ smith("amp.s2p")                      % convenience: smith() + sparameters() in 
 smith(s, "grid", "Y")                 % admittance grid (constant-G circles + constant-B arcs)
 smith(s, "grid", "ZY")                % immittance overlay (both Z and Y grids)
 smith(gamma_vec, "Color", "m")        % trace colour (MATLAB-style; see marker)
+smith(gamma_vec, "DisplayName", "series L (constant r)")
+smith(gamma_vec, "label", "")         % same option; empty hides the legend entry
 ```
 
 Grid modes:
@@ -4165,13 +4167,14 @@ Rules:
 
 - The network must hold S-parameters (or mixed-mode `Smm`). `smith(s2z(s))` is an error that names the conversion back (`z2s`, `y2s`, `t2s`, `abcd2s`).
 - `smith` starts a new chart unless `hold on` is set and the subplot is already a Smith chart; then it adds its traces (MATLAB `smithplot` under `hold on`). The caller's hold state is never changed.
+- `"DisplayName", name` (alias `"label"`) sets the legend text for a **single-trace** call, overriding the default `"Γ"` (raw gamma) or `"Sij"`. An empty string hides that series from the legend (same as plot). Multi-trace `smith(s)` (default S11+S22) errors — use `smith(s, i, j)` first.
 - A value outside the drawn square is clipped, and `smith` prints `smith: warning: N of M S21 values lie outside the chart (largest |Γ| = …)`. A transmission term such as `S21` of an amplifier is the usual cause — plot it with `rfplot`. `NaN` values break the trace.
 - A later `plot` (or any other plot without `hold on`) replaces the chart and autoscales again.
 
-`marker(gamma, label)` drops a labelled scatter point on the active Smith axes. The label appears in the legend, which is drawn beside the chart. `"Color", c` sets its colour, MATLAB-style: a letter or name (`"r"`, `"red"`), `"#rrggbb"`, or an `[r g b]` triplet in [0, 1]. The pair may follow `gamma` directly (`marker(g, "Color", [0 0.5 1])`, no label) or the label. `smith(..., "Color", c)` takes the same values and colours every trace of that call, so a marker can match its trace:
+`marker(gamma, label)` drops a labelled scatter point on the active Smith axes. The label appears in the legend, which is drawn beside the chart. `"Color", c` sets its colour, MATLAB-style: a letter or name (`"r"`, `"red"`, `"gold"`), `"#rrggbb"`, or an `[r g b]` triplet in [0, 1]. The pair may follow `gamma` directly (`marker(g, "Color", [0 0.5 1])`, no label) or the label. `smith(..., "Color", c)` takes the same values and colours every trace of that call, so a marker can match its trace. Prefer a theme-readable colour such as `"gold"` for load markers on dark themes (never dark-on-dark):
 
 ```
-smith(g25, "Color", "c")
+smith(g25, "DisplayName", "load path", "Color", "c")
 marker(g25(1), "25 ohm at DC", "Color", "c")
 ```
 
