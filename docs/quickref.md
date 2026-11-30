@@ -444,7 +444,7 @@ Phases 1–2: data type, Touchstone I/O, accessors, parameter-set conversions, c
 
 | Function | Description |
 |---|---|
-| `rfplot(s)` | Default 2×2 review panel for a 2-port: \|S11\|, \|S21\|, \|S12\|, \|S22\| in dB |
+| `rfplot(s)` | Default 2×2 review panel for a 2-port: \|S11\|, \|S21\|, \|S12\|, \|S22\| in dB; eng-unit freq axis (`Frequency (GHz)`, …) |
 | `rfplot(s, "db", i, j)` | Single dB trace `20·log10|Sij|` |
 | `rfplot(s, "magnitude", i, j)` | Single trace, linear `|Sij|` |
 | `rfplot(s, "phase", i, j)` | Wrapped phase in degrees |

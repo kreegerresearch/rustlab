@@ -4220,7 +4220,7 @@ rfplot(s, "groupdelay",  2, 1)      % group delay τ_g = -dφ/dω, seconds
 
 Group delay uses a forward/backward difference at the endpoints and central differences in the interior. The unwrap rule is the standard ±2π jump removal applied to the running cumulative correction.
 
-For non-2-port networks the default form falls back to a single `|S11|` dB trace; the single-trace form works for any port pair within range. The frequency axis goes through `semilogx`, so the plotted x values stay in Hz and the axis scale is logarithmic (decade ticks). Each panel gets the appropriate Y-axis label (`|Sij| (dB)`, `arg(Sij) (deg)`, etc.) automatically.
+For non-2-port networks the default form falls back to a single `|S11|` dB trace; the single-trace form works for any port pair within range. The frequency axis goes through `semilogx` (logarithmic decade ticks). Frequencies are scaled into an engineering unit chosen from the data range — Hz, kHz, MHz, GHz, or THz — matching MATLAB `rfplot`'s default `engunits` mode (since R2018b): the largest frequency picks the unit via the same `< 10³ / 10⁶ / 10⁹ / 10¹²` thresholds as `getFrequencyEngUnits`, the x data are divided by that unit, and the axis title is `Frequency (GHz)` (etc.) so ticks stay plain numbers with no SI letter suffix. Each panel gets the appropriate Y-axis label (`|Sij| (dB)`, `arg(Sij) (deg)`, etc.) automatically.
 
 ### Analysis: VSWR, return loss, stability, gain
 
