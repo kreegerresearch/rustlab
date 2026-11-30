@@ -431,9 +431,14 @@ yaxis{ax}: {{ domain: [{y0:.4}, {y1:.4}], anchor: "{x_id}", range: [{lo}, {hi}],
             } else {
                 format_range(panel.ylim)
             };
+            // exponentformat: "none" disables Plotly's SI tick suffixes
+            // ("B" for billions, "G" for giga, …). rfplot (and any other
+            // large-valued axis) then shows plain numbers; callers that want
+            // an engineering unit put it in the axis title instead (MATLAB
+            // rfplot engunits style: "Frequency (GHz)").
             layout_axes.push_str(&format!(
-                r#"xaxis{ax}: {{ domain: [{x0:.4}, {x1:.4}], anchor: "{y_id}", automargin: true, ticklabelstandoff: 6, title: {{ text: "{xlabel}", standoff: 10, font: {{ color: "{text}", size: 13 }} }}{xrange}{xtype}, showgrid: {grid}, gridcolor: "{plot_grid}"{xtick} }},
-yaxis{ax}: {{ domain: [{y0:.4}, {y1:.4}], anchor: "{x_id}", automargin: true, ticklabelstandoff: 6, title: {{ text: "{ylabel}", standoff: 10, font: {{ color: "{text}", size: 13 }} }}{yrange}{ytype}, showgrid: {grid}, gridcolor: "{plot_grid}"{yextra} }},
+                r#"xaxis{ax}: {{ domain: [{x0:.4}, {x1:.4}], anchor: "{y_id}", automargin: true, ticklabelstandoff: 6, title: {{ text: "{xlabel}", standoff: 10, font: {{ color: "{text}", size: 13 }} }}{xrange}{xtype}, showgrid: {grid}, gridcolor: "{plot_grid}", exponentformat: "none"{xtick} }},
+yaxis{ax}: {{ domain: [{y0:.4}, {y1:.4}], anchor: "{x_id}", automargin: true, ticklabelstandoff: 6, title: {{ text: "{ylabel}", standoff: 10, font: {{ color: "{text}", size: 13 }} }}{yrange}{ytype}, showgrid: {grid}, gridcolor: "{plot_grid}", exponentformat: "none"{yextra} }},
 "#,
                 ax = axis_suffix,
                 x_id = xaxis_ref,
@@ -1027,6 +1032,37 @@ mod tests {
     use super::*;
     use crate::figure::{ContourData, FigureState, HeatmapData, PlotKind, Series};
     use crate::{LineStyle, SeriesColor, Theme};
+
+    #[test]
+    fn html_axes_disable_plotly_si_tick_suffixes() {
+        // Large-valued axes must not render Plotly's SI suffixes ("B", "G").
+        // rfplot scales frequencies into GHz (etc.) and labels the unit in the
+        // title; exponentformat "none" keeps the ticks as plain numbers.
+        let mut fig = FigureState::new();
+        {
+            let sp = fig.current_mut();
+            sp.xlabel = "Frequency (GHz)".into();
+            sp.ylabel = "|S21| (dB)".into();
+            sp.x_scale = crate::AxisScale::Log;
+            sp.series.push(Series {
+                x_data: vec![1.0, 2.0, 5.0, 10.0],
+                y_data: vec![-10.0, -10.0, -10.0, -10.0],
+                color: SeriesColor::Cyan,
+                style: LineStyle::Solid,
+                label: "S21".into(),
+                kind: PlotKind::Line,
+            });
+        }
+        let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
+        assert!(
+            div.contains(r#"exponentformat: "none""#),
+            "expected exponentformat none on axes; got:\n{div}"
+        );
+        assert!(
+            div.contains(r#"text: "Frequency (GHz)""#),
+            "missing Frequency (GHz) title"
+        );
+    }
 
     #[test]
     fn imagesc_html_axis_xy_does_not_reverse_y_axis() {

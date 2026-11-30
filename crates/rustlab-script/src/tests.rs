@@ -17568,16 +17568,98 @@ mod sparameters_phase4_tests {
 
     #[test]
     fn rfplot_panel_axes_are_log_x() {
-        // Frequency axis is log-scaled but the data stays in real Hz (MATLAB
-        // behaviour: decade ticks labelled with the real frequencies).
+        // Frequency axis is log-scaled. MATLAB rfplot (engunits, default since
+        // R2018b) picks an engineering unit from the max frequency and scales
+        // the data so ticks are plain numbers — here 1–5 GHz → "Frequency (GHz)".
         let state = rfplot_figure_state(&format!("{ATT_10DB_SETUP}\n rfplot(s, \"db\", 2, 1);"));
         let sp = state.current();
         let x = &sp.series.iter().find(|s| s.label == "S21").unwrap().x_data;
-        assert!((x[0] - 1e9).abs() < 1.0, "x[0] real Hz: {}", x[0]);
-        assert!((x[4] - 5e9).abs() < 1.0, "x[4] real Hz: {}", x[4]);
+        assert!((x[0] - 1.0).abs() < 1e-12, "x[0] GHz: {}", x[0]);
+        assert!((x[4] - 5.0).abs() < 1e-12, "x[4] GHz: {}", x[4]);
         assert_eq!(sp.x_scale, rustlab_plot::AxisScale::Log);
-        assert_eq!(sp.xlabel, "freq (Hz)");
+        assert_eq!(sp.xlabel, "Frequency (GHz)");
         assert_eq!(sp.ylabel, "|Sij| (dB)");
+    }
+
+    #[test]
+    fn freq_eng_units_matches_matlab_thresholds() {
+        use crate::eval::builtins::freq_eng_units;
+        // Mirrors signal.internal.utilities.getFrequencyEngUnits: the
+        // largest frequency picks the unit; thresholds are exclusive < 10^k.
+        assert_eq!(freq_eng_units(0.0), (1.0, "Hz"));
+        assert_eq!(freq_eng_units(999.0), (1.0, "Hz"));
+        assert_eq!(freq_eng_units(1e3), (1e-3, "kHz"));
+        assert_eq!(freq_eng_units(999e3), (1e-3, "kHz"));
+        assert_eq!(freq_eng_units(1e6), (1e-6, "MHz"));
+        assert_eq!(freq_eng_units(999e6), (1e-6, "MHz"));
+        assert_eq!(freq_eng_units(1e9), (1e-9, "GHz"));
+        assert_eq!(freq_eng_units(10e9), (1e-9, "GHz"));
+        assert_eq!(freq_eng_units(1e12), (1e-12, "THz"));
+        assert_eq!(freq_eng_units(f64::NAN), (1.0, "Hz"));
+    }
+
+    #[test]
+    fn rfplot_picks_mhz_when_max_is_below_1e9() {
+        let setup = "
+            S = zeros3(3, 1, 1);
+            for k = 1:3; S(k, 1, 1) = 0.1; end
+            f = [1e6, 10e6, 100e6];
+            s = sparameters(S, f);
+            rfplot(s, \"db\", 1, 1);
+        ";
+        let state = rfplot_figure_state(setup);
+        let sp = state.current();
+        let x = &sp.series.iter().find(|s| s.label == "S11").unwrap().x_data;
+        assert!((x[0] - 1.0).abs() < 1e-12, "x[0] MHz: {}", x[0]);
+        assert!((x[2] - 100.0).abs() < 1e-12, "x[2] MHz: {}", x[2]);
+        assert_eq!(sp.xlabel, "Frequency (MHz)");
+    }
+
+    #[test]
+    fn rfplot_html_ghz_scaled_no_si_suffix() {
+        // Regression: Plotly SI tick suffixes (e.g. "B" for billions) on a
+        // 1–10 GHz sweep. After eng-unit scaling the HTML must carry
+        // Frequency (GHz), x values in 1..10, and exponentformat "none".
+        let tmp = std::env::temp_dir().join("rustlab_rfplot_ghz.html");
+        let tmp_str = tmp.to_string_lossy().replace('\\', "/");
+        let setup = format!(
+            "
+            mag = 10 ^ (-10 / 20);
+            S = zeros3(10, 2, 2);
+            for k = 1:10
+              S(k, 1, 2) = mag;
+              S(k, 2, 1) = mag;
+            end
+            f = linspace(1e9, 10e9, 10);
+            s = sparameters(S, f);
+            rfplot(s, \"db\", 2, 1);
+            savefig(\"{tmp_str}\");
+            "
+        );
+        run(&setup);
+        let html = std::fs::read_to_string(&tmp).unwrap();
+        assert!(
+            html.contains(r#"text: "Frequency (GHz)""#),
+            "missing Frequency (GHz) axis title in HTML"
+        );
+        assert!(
+            !html.contains("freq (Hz)"),
+            "stale freq (Hz) label still present"
+        );
+        // Scaled x data: first sample 1 GHz, last 10 GHz — not raw 1e9 / 1e10.
+        assert!(
+            html.contains("x: [1,") || html.contains("x: [1.0,"),
+            "expected x data starting at 1 (GHz), got snippet without it"
+        );
+        assert!(
+            !html.contains("1000000000"),
+            "raw Hz values still present in HTML"
+        );
+        assert!(
+            html.contains(r#"exponentformat: "none""#),
+            "HTML axes must disable Plotly SI suffixes (B/G)"
+        );
+        let _ = std::fs::remove_file(&tmp);
     }
 
     #[test]

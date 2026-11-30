@@ -18253,8 +18253,36 @@ fn transform_trace(t: RfTransform, sij: &CVector, freqs_hz: &[f64]) -> Vec<f64> 
     }
 }
 
+/// Pick an engineering frequency unit the way MATLAB's
+/// `signal.internal.utilities.getFrequencyEngUnits` (and `rfplot`'s default
+/// `engunits` mode since R2018b) does: thresholds at 10³ / 10⁶ / 10⁹ / 10¹²
+/// against the largest frequency, returning `(scale_to_unit, unit_label)`.
+///
+/// Example: `max = 5e9` → `(1e-9, "GHz")` so ticks read `1 … 5` under a
+/// `"Frequency (GHz)"` label instead of raw Hz with a Plotly `"B"` SI suffix.
+pub(crate) fn freq_eng_units(max_hz: f64) -> (f64, &'static str) {
+    let v = if max_hz.is_finite() && max_hz > 0.0 {
+        max_hz
+    } else {
+        0.0
+    };
+    if v < 1e3 {
+        (1.0, "Hz")
+    } else if v < 1e6 {
+        (1e-3, "kHz")
+    } else if v < 1e9 {
+        (1e-6, "MHz")
+    } else if v < 1e12 {
+        (1e-9, "GHz")
+    } else {
+        (1e-12, "THz")
+    }
+}
+
 /// Push one rfplot trace into the current panel using `semilogx` so the
-/// frequency axis is logarithmic — the canonical RF convention.
+/// frequency axis is logarithmic — the canonical RF convention. Frequencies
+/// are scaled into an engineering unit (Hz / kHz / MHz / GHz / THz) chosen
+/// from the data range, matching MATLAB `rfplot` `engunits`.
 fn push_rf_trace(
     freqs_hz: &[f64],
     sij: &CVector,
@@ -18263,9 +18291,15 @@ fn push_rf_trace(
     panel_title: &str,
 ) -> Result<(), ScriptError> {
     let y: Vec<f64> = transform_trace(transform, sij, freqs_hz);
+    let max_hz = freqs_hz
+        .iter()
+        .copied()
+        .filter(|f| f.is_finite())
+        .fold(0.0_f64, f64::max);
+    let (scale, unit) = freq_eng_units(max_hz);
     let x_c: CVector = freqs_hz
         .iter()
-        .map(|&f| Complex::new(f, 0.0))
+        .map(|&f| Complex::new(f * scale, 0.0))
         .collect::<Vec<_>>()
         .into();
     let y_c: CVector = y
@@ -18287,9 +18321,9 @@ fn push_rf_trace(
         if sp.title.is_empty() {
             sp.title = panel_title.to_string();
         }
-        // The x-axis is now a real log-scaled frequency axis (decade ticks
-        // labelled in Hz), not a log10-transformed linear axis.
-        sp.xlabel = "freq (Hz)".to_string();
+        // Engineering-unit frequency axis (MATLAB rfplot engunits): data is
+        // already divided by the unit so decade ticks are plain numbers.
+        sp.xlabel = format!("Frequency ({unit})");
         sp.ylabel = transform.y_axis_label().to_string();
     });
     Ok(())

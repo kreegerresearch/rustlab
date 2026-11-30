@@ -6,6 +6,12 @@ several PRs while that version is current. **Breaking / behavior changes**
 get their own subsection with migration guidance — downstream script owners
 should re-validate against those entries when upgrading.
 
+## 0.3.106
+
+### Breaking / behavior changes
+- **`rfplot` frequency axis uses engineering units** (MATLAB `rfplot` `engunits` since R2018b). The largest frequency picks Hz / kHz / MHz / GHz / THz (`< 10³ / 10⁶ / 10⁹ / 10¹²`), the plotted x data are divided by that unit, and the axis title is `Frequency (GHz)` (etc.) instead of `freq (Hz)`. SVG/PNG/PDF and the live viewer see the same scaled data. *Migration:* scripts that read back figure x-data after `rfplot` (or asserted on `"freq (Hz)"`) should expect the engineering-unit scale and the new title.
+- **HTML/Plotly axes disable SI tick suffixes.** Shared `html.rs` layout now sets `exponentformat: "none"` on every 2-D x/y axis, so Plotly no longer paints `"B"` / `"G"` / etc. on large-valued ticks (the root cause of the rfplot `"B"` label). Unscaled large axes still show full numbers rather than SI letters. *Migration:* none for most scripts; visual HTML-only change.
+
 ## 0.3.105
 
 ### Fixed

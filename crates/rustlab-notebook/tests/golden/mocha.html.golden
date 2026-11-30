@@ -1658,7 +1658,7 @@ body.rl-drawer-open .plot-container {
 <p>Caution body.</p>
 </div>
 </section>
-<section class="rl-block" id="b-b921e876" data-code-idx="0" data-src-kind="code">
+<section class="rl-block" id="b-4188588e" data-code-idx="0" data-src-kind="code">
 <div class="code-block">
 <div class="rl-cell">
 <details class="rl-src" open>
@@ -1677,8 +1677,8 @@ var layout_plot_1 = {
   paper_bgcolor: "#1e1e2e",
   plot_bgcolor: "#1e1e2e",
   font: { color: "#cdd6f4" },
-  xaxis: { domain: [0.0400, 0.9600], anchor: "y", automargin: true, ticklabelstandoff: 6, title: { text: "", standoff: 10, font: { color: "#cdd6f4", size: 13 } }, showgrid: true, gridcolor: "rgba(150,150,180,0.3)" },
-yaxis: { domain: [0.0400, 0.9600], anchor: "x", automargin: true, ticklabelstandoff: 6, title: { text: "", standoff: 10, font: { color: "#cdd6f4", size: 13 } }, showgrid: true, gridcolor: "rgba(150,150,180,0.3)" },
+  xaxis: { domain: [0.0400, 0.9600], anchor: "y", automargin: true, ticklabelstandoff: 6, title: { text: "", standoff: 10, font: { color: "#cdd6f4", size: 13 } }, showgrid: true, gridcolor: "rgba(150,150,180,0.3)", exponentformat: "none" },
+yaxis: { domain: [0.0400, 0.9600], anchor: "x", automargin: true, ticklabelstandoff: 6, title: { text: "", standoff: 10, font: { color: "#cdd6f4", size: 13 } }, showgrid: true, gridcolor: "rgba(150,150,180,0.3)", exponentformat: "none" },
   annotations: [],
   margin: { t: 28, b: 64, l: 78, r: 36 },
   barmode: "group",
