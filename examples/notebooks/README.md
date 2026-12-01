@@ -16,14 +16,17 @@ rustlab/
 │   ├── laplacian.md
 │   ├── vector_fields.md
 │   ├── ...
+│   ├── comm/                # communications (Viterbi FEC)
+│   ├── rf/                  # RF matching + SVG schematics
 │   └── README.md            # this file (a notebook; directory renders include it)
 └── gallery/                 # all rendered output (top-level for discoverability)
     ├── README.md            # markdown render of this file
     ├── contour_plots.md     # rendered Markdown — committed
     ├── contour_plots.html   # rendered HTML       — gitignored
+    ├── rf/l_network_matching.md
     ├── ...
     ├── index.html           # generated HTML index — gitignored
-    └── plots/
+    └── plots/               # (nested under rf/, comm/ for those notebooks)
         ├── contour_plots/plot-1.svg ...
         └── ...
 ```

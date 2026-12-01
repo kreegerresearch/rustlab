@@ -6,6 +6,11 @@ several PRs while that version is current. **Breaking / behavior changes**
 get their own subsection with migration guidance — downstream script owners
 should re-validate against those entries when upgrading.
 
+## 0.3.108
+
+### Added
+- **RF matching notebooks under `examples/notebooks/rf/`** with circuit schematics: `l_network_matching.md` and `single_stub_tuning.md` move out of the notebooks root (gallery paths become `gallery/rf/…`). Hand-written SVG schematics next to the sources (`l_network_series_first.svg`, `l_network_shunt_first.svg`, `stub_open.svg`, `stub_short.svg`) label $Z_0$, the L/C or stub elements, and $Z_L$; light-card backgrounds keep strokes readable on mocha and latte. Prose images copy into the plot dir for HTML / markdown / PDF / watch.
+
 ## 0.3.107
 
 ### Added

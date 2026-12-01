@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 230" role="img" aria-labelledby="title desc">
+  <title id="title">Shunt-first L-network</title>
+  <desc id="desc">Source 50 ohm, series capacitor 6.786 pF at the input, shunt inductor 5.817 nH next to the load, load ZL = 25 - j30 ohm</desc>
+  <rect x="0" y="0" width="660" height="230" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1"/>
+  <text x="330" y="26" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#0f172a">Shunt-first L-network (sol 2) at 1 GHz</text>
+
+  <line x1="130" y1="175" x2="540" y2="175" stroke="#334155" stroke-width="2"/>
+
+  <!-- Z0 left of the source, clear of every wire -->
+  <text x="14" y="72" text-anchor="start" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#0f172a">Z₀ = 50 Ω</text>
+
+  <!-- Source -->
+  <circle cx="150" cy="90" r="22" fill="none" stroke="#334155" stroke-width="2"/>
+  <text x="150" y="95" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#0f172a">+</text>
+  <line x1="150" y1="112" x2="150" y2="175" stroke="#334155" stroke-width="2"/>
+
+  <!-- Wire to series C -->
+  <line x1="172" y1="90" x2="240" y2="90" stroke="#334155" stroke-width="2"/>
+
+  <!-- Series capacitor -->
+  <line x1="240" y1="72" x2="240" y2="108" stroke="#b45309" stroke-width="3"/>
+  <line x1="252" y1="72" x2="252" y2="108" stroke="#b45309" stroke-width="3"/>
+  <text x="246" y="42" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" fill="#475569">series</text>
+  <text x="246" y="58" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600" fill="#b45309">C = 6.786 pF</text>
+
+  <!-- Wire to shunt junction -->
+  <line x1="252" y1="90" x2="430" y2="90" stroke="#334155" stroke-width="2"/>
+  <circle cx="360" cy="90" r="3" fill="#334155"/>
+
+  <!-- Shunt inductor: same 4-hump coil as the series L, rotated vertical (fits junction→ground) -->
+  <line x1="360" y1="90" x2="360" y2="95" stroke="#334155" stroke-width="2"/>
+  <path d="M360 95
+           a10 10 0 0 1 0 20
+           a10 10 0 0 1 0 20
+           a10 10 0 0 1 0 20
+           a10 10 0 0 1 0 20" fill="none" stroke="#0369a1" stroke-width="2.5"/>
+  <!-- coil ends at (360,175) on the ground rail -->
+  <text x="400" y="132" text-anchor="start" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600" fill="#0369a1">L = 5.817 nH</text>
+  <text x="400" y="150" text-anchor="start" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" fill="#475569">shunt (at load)</text>
+
+  <!-- Load: value inside the box; ground attaches below the box -->
+  <line x1="430" y1="90" x2="520" y2="90" stroke="#334155" stroke-width="2"/>
+  <rect x="520" y="62" width="100" height="56" rx="4" fill="#fff7ed" stroke="#a16207" stroke-width="2.5"/>
+  <text x="570" y="84" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600" fill="#a16207">Z_L</text>
+  <text x="570" y="102" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#0f172a">25 - j30 Ω</text>
+  <line x1="570" y1="118" x2="570" y2="175" stroke="#334155" stroke-width="2"/>
+
+  <g stroke="#334155" stroke-width="2" fill="none">
+    <line x1="140" y1="175" x2="160" y2="175"/>
+    <line x1="144" y1="181" x2="156" y2="181"/>
+    <line x1="148" y1="187" x2="152" y2="187"/>
+    <line x1="350" y1="175" x2="370" y2="175"/>
+    <line x1="354" y1="181" x2="366" y2="181"/>
+    <line x1="358" y1="187" x2="362" y2="187"/>
+    <line x1="560" y1="175" x2="580" y2="175"/>
+    <line x1="564" y1="181" x2="576" y2="181"/>
+    <line x1="568" y1="187" x2="572" y2="187"/>
+  </g>
+</svg>
