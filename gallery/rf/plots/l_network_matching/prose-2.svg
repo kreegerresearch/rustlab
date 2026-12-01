@@ -27,13 +27,14 @@
   <line x1="252" y1="90" x2="430" y2="90" stroke="#334155" stroke-width="2"/>
   <circle cx="360" cy="90" r="3" fill="#334155"/>
 
-  <!-- Shunt inductor -->
-  <line x1="360" y1="90" x2="360" y2="108" stroke="#334155" stroke-width="2"/>
-  <path d="M360 108
-           c 16 0 16 16 0 16
-           c -16 0 -16 16 0 16
-           c 16 0 16 16 0 16" fill="none" stroke="#0369a1" stroke-width="2.5"/>
-  <line x1="360" y1="156" x2="360" y2="175" stroke="#334155" stroke-width="2"/>
+  <!-- Shunt inductor: same 4-hump coil as the series L, rotated vertical (fits junction→ground) -->
+  <line x1="360" y1="90" x2="360" y2="95" stroke="#334155" stroke-width="2"/>
+  <path d="M360 95
+           a10 10 0 0 1 0 20
+           a10 10 0 0 1 0 20
+           a10 10 0 0 1 0 20
+           a10 10 0 0 1 0 20" fill="none" stroke="#0369a1" stroke-width="2.5"/>
+  <!-- coil ends at (360,175) on the ground rail -->
   <text x="400" y="132" text-anchor="start" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600" fill="#0369a1">L = 5.817 nH</text>
   <text x="400" y="150" text-anchor="start" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" fill="#475569">shunt (at load)</text>
 
