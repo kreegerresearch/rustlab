@@ -2868,6 +2868,43 @@ mod tests {
         assert!(tex.contains("\\end{rlexercise}"));
         // Collapsed is HTML-only. This cell is hidden via `hide`, not `code:`.
         assert!(tex.contains("source_open") == false);
+        // PDF/LaTeX never emit HTML disclosures (unaffected by the
+        // markdown `</details>` fix).
+        assert!(!tex.contains("<details"), "{tex}");
+        assert!(!tex.contains("</details>"), "{tex}");
+    }
+
+    /// Multiple exercise/solution pairs keep the LaTeX exercise env balanced
+    /// and still print Solution labels — no HTML `<details>` leakage.
+    #[test]
+    fn latex_multiple_solutions_unaffected_by_details_fix() {
+        let src = r#"<!-- exercise -->
+Q1
+
+<!-- solution -->
+A1
+
+<!-- exercise -->
+Q2
+
+<!-- solution -->
+A2
+"#;
+        let blocks = crate::parse::parse_notebook(src);
+        let rendered = crate::execute::execute_notebook(&blocks);
+        let tex = render_latex(
+            "T",
+            &rendered,
+            std::path::Path::new("/tmp/test_plots"),
+            "plots/test",
+            dark(),
+            &crate::render::LinkMode::single_file(),
+        );
+        assert_eq!(tex.matches("\\begin{rlexercise}").count(), 2, "{tex}");
+        assert_eq!(tex.matches("\\end{rlexercise}").count(), 2, "{tex}");
+        assert_eq!(tex.matches("\\textbf{Solution}").count(), 2, "{tex}");
+        assert!(!tex.contains("<details"), "{tex}");
+        assert!(!tex.contains("</details>"), "{tex}");
     }
 
     #[test]

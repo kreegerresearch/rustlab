@@ -1,3 +1,5 @@
+> **STATUS: RESOLVED (0.3.109).** Markdown `<!-- solution -->` now emits matching `</details>`; the parser no longer injects a synthetic `SolutionStart` close marker. See `CHANGELOG.md` 0.3.109 and `docs/notebooks.md` § "Exercises and solutions".
+
 # Bug: `<!-- solution -->` emits unclosed `<details>` in markdown output
 
 Affects rustlab-notebook **0.3.6 and 0.3.7**. Re-tested 2026-07-28 against 0.3.7 —

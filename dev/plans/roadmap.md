@@ -28,7 +28,7 @@
 | A6 | `printf` / `sprintf` / `${x:%+.3f}` ignore the `+` flag on positive values | Format strings honor `+` | Medium | notes | **Verified:** `sprintf("%+.3f", 1.5)` → `1.500`, `sprintf("%+d", 7)` → `7`; negatives print correctly. Check that `fprintf`, `sprintf`, and the notebook `${x:fmt}` template share one formatter so the fix lands once. |
 | A7 | Time-frequency / wavelet "issueq" | Fix wavelet / T–F plot or API | Medium–High | notes | Needs clarification |
 | A8 | `A^k` on a matrix is element-wise, not matrix power | Correct `A^k` for square matrices (controls lessons) | High | `dev/requests/matrix-power-vs-elementwise.md` | **Verified:** `[0,1;1,0]^2` returns itself, not the identity. Silent wrong answers. Behaviour change → version bump + CHANGELOG migration note (Rule 12); request suggests a one-release deprecation warning first. |
-| A9 | `<!-- solution -->` emits unclosed `<details>` in markdown output | Exercise / solution directives usable in `rustlab-notebook render -f markdown` | High | `dev/requests/solution-directive-unclosed-details.md` | **Verified on 0.3.7:** one `<details` opened, zero `</details>` closed. Blocks `quantum_lab` adoption since 2026-06-11. |
+| A9 | `<!-- solution -->` emits unclosed `<details>` in markdown output | Exercise / solution directives usable in `rustlab-notebook render -f markdown` | High | `dev/requests/closed/solution-directive-unclosed-details.md` | **Fixed in 0.3.109.** Markdown emitter closes `</details>` on next exercise / later solution / EOF; parser no longer injects a synthetic close marker. |
 
 ## Tier B — High-value product polish
 

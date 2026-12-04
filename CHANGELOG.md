@@ -6,6 +6,11 @@ several PRs while that version is current. **Breaking / behavior changes**
 get their own subsection with migration guidance — downstream script owners
 should re-validate against those entries when upgrading.
 
+## 0.3.109
+
+### Fixed
+- **`<!-- solution -->` markdown output now closes `<details>`.** `rustlab-notebook render -f markdown` emitted `<details><summary>Solution</summary>` for each solution and never the matching `</details>`, so GitHub swallowed the rest of the page into one unclosed disclosure (`check` W002). The markdown emitter now tracks an open solution and closes it on the next exercise, a later solution, or EOF (same rule as HTML). The parser no longer injects a synthetic `SolutionStart` "close marker" before the next exercise, which had opened an empty solution disclosure in HTML/LaTeX between exercises.
+
 ## 0.3.108
 
 ### Added
