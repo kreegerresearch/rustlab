@@ -9,6 +9,7 @@ pub(crate) mod interp1;
 pub(crate) mod iterative;
 pub mod line_io;
 pub(crate) mod linsys;
+pub(crate) mod mpower;
 pub(crate) mod order_stats;
 pub mod output;
 pub mod parmap;

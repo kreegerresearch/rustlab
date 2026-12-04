@@ -294,14 +294,15 @@ t = v'                     # conjugate transpose (for real data, same values)
 | `-`      | Subtraction |
 | `*`      | Multiplication / scalar broadcast |
 | `/`      | Division / scalar broadcast |
-| `^`      | Power |
+| `^`      | Matrix power on a square matrix (MATLAB `mpower`); element-wise on scalars/vectors |
 | `.*`     | Element-wise multiply |
 | `./`     | Element-wise divide |
 | `.^`     | Element-wise power |
 | `'`      | Conjugate transpose |
 
-All operators broadcast scalars onto vectors and matrices automatically.
-`v .^ 2` squares every element; `2 .^ v` raises 2 to each element of v.
+Scalars broadcast onto vectors automatically. Square-matrix `A^k` is
+matrix power (`A*A*…`); use `A.^k` for element-wise. `v .^ 2` squares
+every element; `2 .^ v` raises 2 to each element of `v`.
 
 ### Logical arrays and `&&` / `||`
 
