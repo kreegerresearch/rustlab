@@ -9,7 +9,7 @@ should re-validate against those entries when upgrading.
 ## 0.3.110
 
 ### Fixed
-- **Mermaid gantt charts are readable on light and dark notebook themes.** Long task names no longer wrap into the next row (label wrap raised to 56 characters for gantt only), the gantt font is 16 px, and section / bar colours are derived from `accent_primary` instead of `border_subtle` (which made dark-on-dark bars on mocha). HTML `figure.mermaid` scrolls horizontally instead of shrinking fonts; PDF gantt figures use full `\linewidth`. Example: `examples/notebooks/mermaid_gantt.md`. Upstream still ignores `dateFormat` / `axisFormat` / `excludes weekends` (documented).
+- **Mermaid gantt charts are readable on light and dark notebook themes.** Long task names no longer wrap into the next row (label wrap raised to 56 characters for gantt only), the gantt font is 16 px, and section / bar colours are derived from `accent_primary` instead of `border_subtle` (which made dark-on-dark bars on mocha). Gantt SVGs keep an opaque theme background so translucent section bands do not composite over white (which washed out light labels on mocha in PDF / standalone rasters). HTML `figure.mermaid` scrolls horizontally instead of shrinking fonts; PDF gantt figures use full `\linewidth` and always Latte (dark text on light). Example: `examples/notebooks/mermaid_gantt.md`. Upstream still ignores `dateFormat` / `axisFormat` / `excludes weekends` (documented).
 
 ## 0.3.109
 

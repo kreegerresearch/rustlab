@@ -14,7 +14,10 @@
 //! Gantt diagrams get extra knobs in [`render_options`]: a 16 px font,
 //! wider label wrap (`GANTT_MAX_LABEL_WIDTH_CHARS`), and
 //! `primary_border_color = accent_primary` so section / bar hues stay
-//! visible on dark themes.
+//! visible on dark themes. Gantt SVGs keep an opaque theme-background
+//! canvas (other diagrams clear it) so section-band opacities composite
+//! against the page colour in PDF and standalone rasters, not against
+//! white.
 //!
 //! All entry points catch panics from the underlying crate and convert
 //! them to `MermaidRenderError` — Mermaid blocks must never panic the
@@ -31,7 +34,7 @@ use rustlab_plot::theme::ThemeColors;
 
 /// Part of every cache key. Bump it when the SVG post-processing or the
 /// gantt layout knobs change, so an old cache entry is not reused.
-const CACHE_VERSION: &[u8] = b"rustlab-mermaid-gantt-2\0";
+const CACHE_VERSION: &[u8] = b"rustlab-mermaid-gantt-3\0";
 
 /// Gantt task labels wrap at this many characters. The upstream default
 /// (22) forces long names onto several lines while row height stays one
@@ -132,7 +135,16 @@ fn ensure_rendered(
     }
 
     // Cache miss — render. Catch panics from the upstream crate (0.2.x).
-    let svg = clear_canvas(&render_one(source, options)?, &colors.bg);
+    let raw = render_one(source, options)?;
+    // Gantt section bands use translucent fills. Clearing the canvas to
+    // `none` makes those bands composite over white in PDF / standalone
+    // rasters, which turns light label text unreadably pale on mocha.
+    // Keep the theme background for gantt; clear it for other diagrams.
+    let svg = if is_gantt(source) {
+        raw
+    } else {
+        clear_canvas(&raw, &colors.bg)
+    };
     let svg = recolor_literals(&svg, &fixed_palette(colors));
 
     // Atomic write: tmp file then rename.
@@ -703,5 +715,211 @@ mod tests {
             );
             let _ = fs::remove_dir_all(&dir);
         }
+    }
+
+    /// Parse `#RRGGBB` or `hsl(h, s%, l%)` into sRGB 0..1 triples for WCAG
+    /// contrast. HSL matches the CSS conversion the renderer emits.
+    fn parse_svg_color(s: &str) -> Option<(f64, f64, f64)> {
+        let s = s.trim();
+        if s.starts_with('#') && s.len() == 7 {
+            let n = u32::from_str_radix(&s[1..], 16).ok()?;
+            return Some((
+                ((n >> 16) & 0xff) as f64 / 255.0,
+                ((n >> 8) & 0xff) as f64 / 255.0,
+                (n & 0xff) as f64 / 255.0,
+            ));
+        }
+        let lower = s.to_ascii_lowercase();
+        if !lower.starts_with("hsl(") {
+            return None;
+        }
+        let body = lower.trim_start_matches("hsl(").trim_end_matches(')');
+        let parts: Vec<&str> = body.split(',').map(str::trim).collect();
+        if parts.len() != 3 {
+            return None;
+        }
+        let h: f64 = parts[0].parse().ok()?;
+        let sat: f64 = parts[1].trim_end_matches('%').parse::<f64>().ok()? / 100.0;
+        let lit: f64 = parts[2].trim_end_matches('%').parse::<f64>().ok()? / 100.0;
+        Some(hsl_to_srgb(h, sat, lit))
+    }
+
+    fn hsl_to_srgb(h_deg: f64, s: f64, l: f64) -> (f64, f64, f64) {
+        let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
+        let h = ((h_deg % 360.0) + 360.0) % 360.0 / 60.0;
+        let x = c * (1.0 - (h % 2.0 - 1.0).abs());
+        let (r1, g1, b1) = match h as i32 {
+            0 => (c, x, 0.0),
+            1 => (x, c, 0.0),
+            2 => (0.0, c, x),
+            3 => (0.0, x, c),
+            4 => (x, 0.0, c),
+            _ => (c, 0.0, x),
+        };
+        let m = l - c / 2.0;
+        (r1 + m, g1 + m, b1 + m)
+    }
+
+    fn srgb_lin(c: f64) -> f64 {
+        if c <= 0.03928 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    }
+
+    fn luma(rgb: (f64, f64, f64)) -> f64 {
+        0.2126 * srgb_lin(rgb.0) + 0.7152 * srgb_lin(rgb.1) + 0.0722 * srgb_lin(rgb.2)
+    }
+
+    fn contrast_rgb(a: (f64, f64, f64), b: (f64, f64, f64)) -> f64 {
+        let (l1, l2) = (luma(a), luma(b));
+        let (hi, lo) = if l1 > l2 { (l1, l2) } else { (l2, l1) };
+        (hi + 0.05) / (lo + 0.05)
+    }
+
+    fn over(fg: (f64, f64, f64), bg: (f64, f64, f64), a: f64) -> (f64, f64, f64) {
+        (
+            a * fg.0 + (1.0 - a) * bg.0,
+            a * fg.1 + (1.0 - a) * bg.1,
+            a * fg.2 + (1.0 - a) * bg.2,
+        )
+    }
+
+    #[test]
+    fn gantt_label_contrast_meets_wcag_aa_on_every_builtin_theme() {
+        for name in ["mocha", "macchiato", "frappe", "latte"] {
+            let c = rustlab_plot::theme::theme_colors(name).unwrap();
+            let opts = render_options(GANTT_LONG, c);
+            // Config-level: theme text on theme bg.
+            let cfg = rustlab_plot::theme::contrast_ratio(
+                opts.theme.primary_text_color.as_str(),
+                opts.theme.background.as_str(),
+            )
+            .expect("hex colours");
+            assert!(
+                cfg >= 4.5,
+                "{name}: primary_text on background is {cfg:.2}:1"
+            );
+            // Dark themes → light labels; light themes → dark labels.
+            let text_l = rustlab_plot::theme::relative_luminance(c.text.as_ref()).unwrap();
+            if c.is_dark() {
+                assert!(text_l >= 0.5, "{name}: dark theme needs light text (L={text_l:.3})");
+            } else {
+                assert!(text_l < 0.5, "{name}: light theme needs dark text (L={text_l:.3})");
+            }
+
+            let dir = tmp_dir(&format!("gantt-contrast-{name}"));
+            let svg = render_to_svg_string(GANTT_LONG, &dir, c).unwrap();
+            // Opaque theme canvas (not cleared to none) so bands composite
+            // against the page colour in PDF / standalone rasters.
+            let first_rect = svg.find("<rect ").and_then(|i| {
+                let rest = &svg[i..];
+                rest.find('>').map(|e| &rest[..=e])
+            });
+            let first_rect = first_rect.expect("canvas rect");
+            assert!(
+                first_rect
+                    .to_ascii_lowercase()
+                    .contains(&format!("fill=\"{}\"", c.bg.to_ascii_lowercase())),
+                "{name}: first rect should be opaque theme bg, got {first_rect}"
+            );
+
+            let page = parse_svg_color(&c.bg).expect("page bg");
+            let text = parse_svg_color(&c.text).expect("text");
+            assert!(
+                contrast_rgb(text, page) >= 4.5,
+                "{name}: text vs page {:.2}",
+                contrast_rgb(text, page)
+            );
+
+            // Section bands: translucent hsl fills over the theme canvas.
+            for (fill, op) in svg_band_fills(&svg) {
+                let fg = parse_svg_color(&fill).unwrap_or_else(|| panic!("{name}: bad fill {fill}"));
+                let composite = over(fg, page, op);
+                let ratio = contrast_rgb(text, composite);
+                assert!(
+                    ratio >= 4.5,
+                    "{name}: text on section band {fill}@{op} is {ratio:.2}:1"
+                );
+            }
+
+            // Bar-internal labels (#0F172A / #FFFFFF) vs their bar fill.
+            for (label_fill, bar_fill) in svg_bar_label_pairs(&svg) {
+                let lf = parse_svg_color(&label_fill).expect("label");
+                let bf = parse_svg_color(&bar_fill).expect("bar");
+                let ratio = contrast_rgb(lf, bf);
+                assert!(
+                    ratio >= 4.5,
+                    "{name}: bar label {label_fill} on {bar_fill} is {ratio:.2}:1"
+                );
+            }
+            let _ = fs::remove_dir_all(&dir);
+        }
+    }
+
+    /// `(fill, opacity)` for section band rects that carry translucent fills.
+    fn svg_band_fills(svg: &str) -> Vec<(String, f64)> {
+        let mut out = Vec::new();
+        let mut rest = svg;
+        while let Some(i) = rest.find("<rect ") {
+            let rest2 = &rest[i..];
+            let Some(end) = rest2.find('>') else { break };
+            let tag = &rest2[..=end];
+            rest = &rest2[end + 1..];
+            if !tag.contains("fill-opacity=") {
+                continue;
+            }
+            // Thin accent strips (width ≈ 0.3·font) are not label backgrounds.
+            if let Some(w) = attr(tag, "width") {
+                if w.parse::<f64>().ok().is_some_and(|v| v < 20.0) {
+                    continue;
+                }
+            }
+            let Some(fill) = attr(tag, "fill") else { continue };
+            if fill == "none" {
+                continue;
+            }
+            let op = attr(tag, "fill-opacity")
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(1.0);
+            out.push((fill, op));
+        }
+        out
+    }
+
+    fn attr(tag: &str, name: &str) -> Option<String> {
+        let key = format!("{name}=\"");
+        let i = tag.find(&key)?;
+        let rest = &tag[i + key.len()..];
+        let end = rest.find('"')?;
+        Some(rest[..end].to_string())
+    }
+
+    /// Pair each in-bar label fill with the nearest preceding `rx="3"` bar fill.
+    fn svg_bar_label_pairs(svg: &str) -> Vec<(String, String)> {
+        let mut pairs = Vec::new();
+        let mut last_bar: Option<String> = None;
+        // Walk tags in order.
+        let mut rest = svg;
+        while let Some(rel) = rest.find('<') {
+            rest = &rest[rel..];
+            let Some(end) = rest.find('>') else { break };
+            let tag = &rest[..=end];
+            rest = &rest[end + 1..];
+            if tag.starts_with("<rect ") && tag.contains("rx=\"3\"") {
+                if let Some(fill) = attr(tag, "fill") {
+                    last_bar = Some(fill);
+                }
+            } else if tag.starts_with("<text ") {
+                if let Some(fill) = attr(tag, "fill") {
+                    let upper = fill.to_ascii_uppercase();
+                    if (upper == "#0F172A" || upper == "#FFFFFF") && last_bar.is_some() {
+                        pairs.push((fill, last_bar.clone().unwrap()));
+                    }
+                }
+            }
+        }
+        pairs
     }
 }
