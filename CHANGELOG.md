@@ -6,6 +6,11 @@ several PRs while that version is current. **Breaking / behavior changes**
 get their own subsection with migration guidance — downstream script owners
 should re-validate against those entries when upgrading.
 
+## 0.3.112
+
+### Added
+- **`poly(r)` / `poly(A)`**: MATLAB-compatible monic polynomial coefficients (highest power first). Vector `r` → coefficients of the polynomial with those roots; square matrix `A` → characteristic polynomial `det(λI − A)` via eigenvalues. Empty input returns `1`. Real roots or conjugate-closed complex sets yield a real coefficient vector. Inverse of `roots` up to ordering / roundoff. See `dev/requests/poly-from-roots.md`.
+
 ## 0.3.108
 
 ### Added
