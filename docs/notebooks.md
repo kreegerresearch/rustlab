@@ -1329,10 +1329,23 @@ it sits on the page colour. The roles used:
 | Timeline events, quadrant cells, mindmap nodes | an accent at 20% over `bg` |
 | Chart grid lines | `border_subtle` |
 
-Gantt, sankey, xychart, and C4 keep the renderer's own saturated series
-colours, which read on light and dark pages. LaTeX and PDF always draw
-diagrams in Latte, like the rest of the printed page. Markdown output is
-the original fence, so the viewer (GitHub, Obsidian) picks the colours.
+Gantt, sankey, xychart, and C4 keep saturated series colours. For **gantt**
+specifically, rustlab widens the label wrap (so long task names stay on one
+line instead of colliding with the next row), bumps the diagram font to
+16 px, and derives section / bar hues from `accent_primary` so bars stay
+visible on dark themes (the upstream default base is `border_subtle`, which
+is too dark on mocha). HTML wraps each diagram in `figure.mermaid` with
+horizontal scrolling so a narrow viewport does not shrink the fonts; PDF
+places gantt figures at full `\linewidth`. Sankey / xychart / C4 series
+colours are still the renderer's own. LaTeX and PDF always draw diagrams in
+Latte, like the rest of the printed page. Markdown output is the original
+fence, so the viewer (GitHub, Obsidian) picks the colours.
+
+**Gantt directives.** `dateFormat`, `axisFormat`, `excludes weekends`, and
+similar lines are accepted by the grammar but **not applied** by
+`mermaid-rs-renderer` today — tick labels are always `YYYY-MM-DD`, and
+weekend exclusion is ignored. Use absolute dates and `after <id>` for
+dependencies. Example notebook: `examples/notebooks/mermaid_gantt.md`.
 
 **Caching.** Each rendered diagram is hashed (BLAKE3) over its source and
 theme, and cached under `plots/<notebook>/.cache/`. Re-renders only redraw

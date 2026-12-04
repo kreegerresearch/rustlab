@@ -11,6 +11,11 @@
 //! canvas rectangle is transparent, so a diagram sits on whatever page
 //! colour surrounds it. LaTeX passes Latte, since PDF always prints light.
 //!
+//! Gantt diagrams get extra knobs in [`render_options`]: a 16 px font,
+//! wider label wrap (`GANTT_MAX_LABEL_WIDTH_CHARS`), and
+//! `primary_border_color = accent_primary` so section / bar hues stay
+//! visible on dark themes.
+//!
 //! All entry points catch panics from the underlying crate and convert
 //! them to `MermaidRenderError` — Mermaid blocks must never panic the
 //! notebook render. Failed renders fall back to verbatim source at the
@@ -21,12 +26,23 @@ use std::io;
 use std::panic;
 use std::path::{Path, PathBuf};
 
-use mermaid_rs_renderer::{RenderOptions, Theme};
+use mermaid_rs_renderer::{LayoutConfig, RenderOptions, Theme};
 use rustlab_plot::theme::ThemeColors;
 
-/// Part of every cache key. Bump it when the SVG post-processing changes,
-/// so an old cache entry is not reused.
-const CACHE_VERSION: &[u8] = b"rustlab-mermaid-themed-1\0";
+/// Part of every cache key. Bump it when the SVG post-processing or the
+/// gantt layout knobs change, so an old cache entry is not reused.
+const CACHE_VERSION: &[u8] = b"rustlab-mermaid-gantt-2\0";
+
+/// Gantt task labels wrap at this many characters. The upstream default
+/// (22) forces long names onto several lines while row height stays one
+/// line, so labels collide. 56 keeps a typical descriptive name on one
+/// line without making the left gutter enormous.
+const GANTT_MAX_LABEL_WIDTH_CHARS: usize = 56;
+
+/// Gantt font size (px). Upstream `Theme::modern` uses 14; task / tick
+/// fonts are 0.85× / 0.8× of that, and the chart width is `font_size × 26`.
+/// 16 keeps labels readable after the SVG is scaled to the page.
+const GANTT_FONT_SIZE: f32 = 16.0;
 
 #[derive(Debug)]
 pub enum MermaidRenderError {
@@ -91,12 +107,21 @@ fn ensure_rendered(
     let cache_dir = plot_dir.join(".cache");
     fs::create_dir_all(&cache_dir)?;
 
-    let theme = mermaid_theme(colors);
+    let options = render_options(source, colors);
     let mut hasher = blake3::Hasher::new();
     hasher.update(CACHE_VERSION);
     hasher.update(source.as_bytes());
     hasher.update(b"\0");
-    hasher.update(format!("{theme:?}").as_bytes());
+    // Theme + the layout knobs that change gantt label wrapping / size.
+    hasher.update(format!("{:?}", options.theme).as_bytes());
+    hasher.update(b"\0");
+    hasher.update(
+        format!(
+            "max_label_width_chars={};label_line_height={}",
+            options.layout.max_label_width_chars, options.layout.label_line_height
+        )
+        .as_bytes(),
+    );
     let hash = hasher.finalize().to_hex();
     let cache_path = cache_dir.join(format!("{hash}.svg"));
 
@@ -107,7 +132,7 @@ fn ensure_rendered(
     }
 
     // Cache miss — render. Catch panics from the upstream crate (0.2.x).
-    let svg = clear_canvas(&render_one(source, theme)?, &colors.bg);
+    let svg = clear_canvas(&render_one(source, options)?, &colors.bg);
     let svg = recolor_literals(&svg, &fixed_palette(colors));
 
     // Atomic write: tmp file then rename.
@@ -119,13 +144,9 @@ fn ensure_rendered(
 
 /// One-shot render. `catch_unwind`-protected so a crate panic becomes
 /// a clean error rather than tearing down the notebook render.
-fn render_one(source: &str, theme: Theme) -> Result<String, MermaidRenderError> {
+fn render_one(source: &str, options: RenderOptions) -> Result<String, MermaidRenderError> {
     let src = source.to_string();
     let result = panic::catch_unwind(panic::AssertUnwindSafe(move || {
-        let options = RenderOptions {
-            theme,
-            ..RenderOptions::default()
-        };
         mermaid_rs_renderer::render_with_options(&src, options)
     }));
     match result {
@@ -135,8 +156,55 @@ fn render_one(source: &str, theme: Theme) -> Result<String, MermaidRenderError> 
     }
 }
 
+/// True when the fence body is a gantt diagram (optional `---` frontmatter,
+/// then a `gantt` header). Used to apply gantt-only theme / layout knobs.
+pub fn is_gantt(source: &str) -> bool {
+    let body = strip_mermaid_frontmatter(source);
+    body.lines().any(|line| {
+        let t = line.trim();
+        t.eq_ignore_ascii_case("gantt") || t.to_ascii_lowercase().starts_with("gantt ")
+    })
+}
+
+/// Drop a leading `--- … ---` YAML frontmatter block (displayMode, etc.).
+fn strip_mermaid_frontmatter(source: &str) -> &str {
+    let trimmed = source.trim_start();
+    if !trimmed.starts_with("---") {
+        return source;
+    }
+    let after_open = &trimmed[3..];
+    let after_open = after_open.strip_prefix('\r').unwrap_or(after_open);
+    let after_open = after_open.strip_prefix('\n').unwrap_or(after_open);
+    match after_open.find("\n---") {
+        Some(i) => {
+            let rest = &after_open[i + 4..];
+            let rest = rest.strip_prefix('\r').unwrap_or(rest);
+            rest.strip_prefix('\n').unwrap_or(rest)
+        }
+        None => source,
+    }
+}
+
+/// Theme + layout for one diagram. Gantt gets a larger font, wider label
+/// wrap, and a saturated `primary_border_color` (the gantt palette / section
+/// hues are derived from it — `border_subtle` is too dark on mocha).
+pub fn render_options(source: &str, colors: &ThemeColors) -> RenderOptions {
+    let gantt = is_gantt(source);
+    let mut theme = mermaid_theme(colors);
+    let mut layout = LayoutConfig::default();
+    if gantt {
+        theme.font_size = GANTT_FONT_SIZE;
+        // Section / task bars: hue-shifted from this colour. Accents stay
+        // readable on both light and dark page backgrounds.
+        theme.primary_border_color = colors.accent_primary.to_string();
+        layout.max_label_width_chars = GANTT_MAX_LABEL_WIDTH_CHARS;
+    }
+    RenderOptions { theme, layout }
+}
+
 /// The renderer's colours from notebook theme roles. Fonts, sizes, and the
-/// git-graph palette stay the renderer's own.
+/// git-graph palette stay the renderer's own (gantt overrides size / the
+/// border colour used as its series base in [`render_options`]).
 pub fn mermaid_theme(c: &ThemeColors) -> Theme {
     let s = |v: &str| v.to_string();
     let series = [
@@ -189,8 +257,10 @@ pub fn mermaid_theme(c: &ThemeColors) -> Theme {
 /// [`Theme`], with their theme replacements. Pale fills (timeline events,
 /// quadrant backgrounds, mindmap nodes) become an accent at a fifth over
 /// `bg`, so labels in `text` keep 4.5:1; light grid lines become
-/// `border_subtle`, the radar axis `text_dim`, quadrant labels `text`. Saturated series colours
-/// (gantt, sankey, xychart) and white text on dark badges are left alone.
+/// `border_subtle`, the radar axis `text_dim`, quadrant labels `text`.
+/// Saturated series colours (gantt bar HSL fills from
+/// [`render_options`], sankey, xychart) and white / near-black text painted
+/// onto those bars are left alone.
 fn fixed_palette(c: &ThemeColors) -> Vec<(&'static str, String)> {
     let tint = |accent: &str, amount: f64| {
         rustlab_plot::theme::blend_srgb(accent, &c.bg, amount)
@@ -534,5 +604,104 @@ mod tests {
             );
         }
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    const GANTT_LONG: &str = "gantt\n\
+    title Project Schedule\n\
+    dateFormat YYYY-MM-DD\n\
+    section Design\n\
+    Spec draft           :done,    des1, 2024-01-01, 2024-01-10\n\
+    Review with stakeholders :active, des2, after des1, 5d\n\
+    Final design approved    :milestone, m1, after des2, 0d\n\
+    section Implementation\n\
+    Core engine work         :crit,  imp1, after m1, 14d\n\
+    Very long task name that describes the entire subsystem integration :imp2, after imp1, 7d\n\
+    Short bar              :imp3, 2024-02-01, 1d\n\
+    section Testing\n\
+    Unit tests             :test1, after imp2, 5d\n\
+    Integration suite      :test2, after test1, 10d\n\
+    Ship                   :milestone, m2, after test2, 0d\n";
+
+    #[test]
+    fn is_gantt_detects_header_and_frontmatter() {
+        assert!(is_gantt("gantt\n  title T\n"));
+        assert!(is_gantt("---\ndisplayMode: compact\n---\ngantt\n  title T\n"));
+        assert!(!is_gantt("flowchart LR\n  A --> B\n"));
+        assert!(!is_gantt("timeline\n  title T\n"));
+    }
+
+    #[test]
+    fn gantt_options_widen_labels_and_use_accent() {
+        let opts = render_options(GANTT_LONG, mocha());
+        assert_eq!(opts.layout.max_label_width_chars, GANTT_MAX_LABEL_WIDTH_CHARS);
+        assert!((opts.theme.font_size - GANTT_FONT_SIZE).abs() < f32::EPSILON);
+        assert_eq!(opts.theme.primary_border_color, mocha().accent_primary);
+        // Non-gantt keeps the flowchart defaults.
+        let flow = render_options(FLOW, mocha());
+        assert_eq!(flow.layout.max_label_width_chars, 22);
+        assert_eq!(flow.theme.primary_border_color, mocha().border_subtle);
+    }
+
+    #[test]
+    fn gantt_long_label_stays_one_line_on_mocha() {
+        let dir = tmp_dir("gantt-long");
+        let svg = render_to_svg_string(GANTT_LONG, &dir, mocha()).unwrap();
+        // The long name must appear as a single unbroken text run (no wrap
+        // that would collide with the next row).
+        assert!(
+            svg.contains("Very long task name that describes the entire subsystem integration"),
+            "long label missing or split across elements"
+        );
+        // Task / tick fonts scale from GANTT_FONT_SIZE (0.85× / 0.8×).
+        assert!(
+            svg.contains("font-size=\"16\"") || svg.contains("font-size=\"16.00\""),
+            "expected title/base font 16, got SVG without it"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn gantt_bars_use_accent_not_border_subtle_on_mocha() {
+        let dir = tmp_dir("gantt-accent");
+        let svg = render_to_svg_string(GANTT_LONG, &dir, mocha()).unwrap();
+        // Bars are hsl(…) derived from accent_primary; border_subtle as a
+        // fill would leave dark-on-dark bars on mocha.
+        let lower = svg.to_ascii_lowercase();
+        assert!(
+            !lower.contains(&format!(
+                "rx=\"3\" fill=\"{}\"",
+                mocha().border_subtle.to_ascii_lowercase()
+            )),
+            "gantt bar filled with border_subtle"
+        );
+        assert!(
+            lower.contains("rx=\"3\" fill=\"hsl(") || lower.contains("<polygon"),
+            "expected hsl bar fills or milestone polygons"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn gantt_readable_on_every_builtin_theme() {
+        for name in ["mocha", "macchiato", "frappe", "latte"] {
+            let c = rustlab_plot::theme::theme_colors(name).unwrap();
+            let dir = tmp_dir(&format!("gantt-{name}"));
+            let svg = render_to_svg_string(GANTT_LONG, &dir, c).unwrap();
+            assert!(
+                svg.contains("<svg"),
+                "{name}: no svg"
+            );
+            assert!(
+                svg.contains("Very long task name that describes the entire subsystem integration"),
+                "{name}: long label wrapped/split"
+            );
+            // Title / labels use the theme text colour.
+            assert!(
+                svg.to_ascii_lowercase()
+                    .contains(&format!("fill=\"{}\"", c.text.to_ascii_lowercase())),
+                "{name}: theme text colour missing from labels"
+            );
+            let _ = fs::remove_dir_all(&dir);
+        }
     }
 }

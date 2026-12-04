@@ -1519,6 +1519,19 @@ document.addEventListener('click', (e) => {{
     width: 100%;
     height: 100%;
   }}
+  /* Mermaid SVGs keep their intrinsic size (gantt charts are often wider
+     than the content column). The figure scrolls horizontally instead of
+     shrinking fonts. */
+  figure.mermaid {{
+    margin: {space_3} 0;
+    max-width: 100%;
+    overflow-x: auto;
+  }}
+  figure.mermaid > svg {{
+    display: block;
+    height: auto;
+    max-width: none;
+  }}
   main > footer {{
     color: {footer_text};
     font-size: 0.8rem;
@@ -7700,6 +7713,10 @@ w = 4
         );
         assert!(!html.contains("cdn.jsdelivr.net/npm/mermaid"));
         assert!(!html.contains("mermaid.initialize("));
+        // Gantt-friendly container: scroll, do not shrink the SVG fonts.
+        assert!(html.contains("figure.mermaid"));
+        assert!(html.contains("overflow-x: auto"));
+        assert!(html.contains("max-width: none"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
