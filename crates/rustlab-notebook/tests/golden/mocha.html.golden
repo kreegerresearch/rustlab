@@ -495,6 +495,19 @@ document.addEventListener('click', (e) => {
     width: 100%;
     height: 100%;
   }
+  /* Mermaid SVGs keep their intrinsic size (gantt charts are often wider
+     than the content column). The figure scrolls horizontally instead of
+     shrinking fonts. */
+  figure.mermaid {
+    margin: 1rem 0;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  figure.mermaid > svg {
+    display: block;
+    height: auto;
+    max-width: none;
+  }
   main > footer {
     color: var(--rl-footer-text, #81859c);
     font-size: 0.8rem;
