@@ -1470,8 +1470,13 @@ mod close_tests {
 // ─── Axis bounds ───────────────────────────────────────────────────────────
 
 /// Data-driven 2D axis bounds for a series panel, shared by the file
-/// (SVG/PNG) and terminal backends: x from data unless overridden by `xlim`;
-/// y from data with a 10% margin unless overridden by `ylim`.
+/// (SVG/PNG), HTML, and terminal backends: x from data unless overridden by
+/// `xlim`; y from data with a 10% margin unless overridden by `ylim`.
+///
+/// Vertical `errorbar` series pad the auto x range by the horizontal cap
+/// half-width so the first/last caps stay inside the axes (MATLAB-style).
+/// Whisker tips are already folded into the y data span before the margin.
+/// Explicit `xlim` / `ylim` ends always win and are never padded.
 /// Returns `None` when the panel has no series points on either axis.
 pub(crate) fn compute_axis_bounds(sp: &SubplotState) -> Option<(f64, f64, f64, f64)> {
     let mut x_data_min = f64::INFINITY;
@@ -1480,11 +1485,15 @@ pub(crate) fn compute_axis_bounds(sp: &SubplotState) -> Option<(f64, f64, f64, f
     let mut y_data_max = f64::NEG_INFINITY;
     let mut any_x = false;
     let mut any_y = false;
+    let mut x_cap_pad: f64 = 0.0;
     for s in &sp.series {
         for &v in &s.x_data {
             any_x = true;
             x_data_min = x_data_min.min(v);
             x_data_max = x_data_max.max(v);
+        }
+        if s.kind == PlotKind::ErrorBar && !s.x_data.is_empty() {
+            x_cap_pad = x_cap_pad.max(crate::errorbar::cap_half_width(&s.x_data));
         }
         for (i, &v) in s.y_data.iter().enumerate() {
             any_y = true;
@@ -1503,8 +1512,8 @@ pub(crate) fn compute_axis_bounds(sp: &SubplotState) -> Option<(f64, f64, f64, f
     if !any_x || !any_y {
         return None;
     }
-    let x_min = sp.xlim.0.unwrap_or(x_data_min);
-    let x_max = sp.xlim.1.unwrap_or(x_data_max);
+    let x_min = sp.xlim.0.unwrap_or(x_data_min - x_cap_pad);
+    let x_max = sp.xlim.1.unwrap_or(x_data_max + x_cap_pad);
     let y_range = (y_data_max - y_data_min).abs();
     let y_margin = if y_range < 1e-12 {
         // Constant Y data: open a window proportional to the magnitude so the
@@ -1516,6 +1525,11 @@ pub(crate) fn compute_axis_bounds(sp: &SubplotState) -> Option<(f64, f64, f64, f
     let y_min = sp.ylim.0.unwrap_or(y_data_min - y_margin);
     let y_max = sp.ylim.1.unwrap_or(y_data_max + y_margin);
     Some((x_min, x_max, y_min, y_max))
+}
+
+/// True when any series on the panel is an error-bar series.
+pub(crate) fn panel_has_errorbar(sp: &SubplotState) -> bool {
+    sp.series.iter().any(|s| s.kind == PlotKind::ErrorBar)
 }
 
 /// Expand a degenerate (zero-width) range to ±1.0 so the backend has a
@@ -1569,6 +1583,72 @@ pub fn colormap_rgb(t: f64, name: &str) -> (u8, u8, u8) {
         }
     }
     pts.last().map(|(_, c)| *c).unwrap_or((0, 0, 0))
+}
+
+#[cfg(test)]
+mod axis_bounds_tests {
+    use super::*;
+
+    fn errorbar_panel(x: Vec<f64>, y: Vec<f64>, e: Vec<f64>) -> SubplotState {
+        let mut sp = SubplotState::new();
+        sp.series.push(Series {
+            label: String::new(),
+            x_data: x.clone(),
+            y_data: y,
+            color: SeriesColor::Blue,
+            style: LineStyle::Solid,
+            kind: PlotKind::ErrorBar,
+            y_err_neg: Some(e.clone()),
+            y_err_pos: Some(e),
+        });
+        sp
+    }
+
+    #[test]
+    fn errorbar_auto_xlim_pads_for_end_caps() {
+        let sp = errorbar_panel(vec![1.0, 2.0, 3.0], vec![1.0, 2.0, 1.5], vec![0.1, 0.1, 0.1]);
+        let half = crate::errorbar::cap_half_width(&[1.0, 2.0, 3.0]);
+        let (x0, x1, _, _) = compute_axis_bounds(&sp).expect("bounds");
+        assert!(
+            (x0 - (1.0 - half)).abs() < 1e-12,
+            "x_min should pad by cap half-width; got {x0}, want {}",
+            1.0 - half
+        );
+        assert!(
+            (x1 - (3.0 + half)).abs() < 1e-12,
+            "x_max should pad by cap half-width; got {x1}, want {}",
+            3.0 + half
+        );
+        // Caps at the first and last samples sit inside the auto window.
+        assert!(1.0 - half >= x0 - 1e-12 && 1.0 + half <= x1 + 1e-12);
+        assert!(3.0 - half >= x0 - 1e-12 && 3.0 + half <= x1 + 1e-12);
+    }
+
+    #[test]
+    fn explicit_xlim_ylim_are_not_padded() {
+        let mut sp = errorbar_panel(vec![1.0, 6.0], vec![1.0, 2.0], vec![0.5, 0.5]);
+        sp.xlim = (Some(1.0), Some(6.0));
+        sp.ylim = (Some(0.0), Some(3.0));
+        let (x0, x1, y0, y1) = compute_axis_bounds(&sp).expect("bounds");
+        assert_eq!((x0, x1, y0, y1), (1.0, 6.0, 0.0, 3.0));
+    }
+
+    #[test]
+    fn plain_line_xlim_stays_tight_to_data() {
+        let mut sp = SubplotState::new();
+        sp.series.push(Series {
+            label: String::new(),
+            x_data: vec![1.0, 6.0],
+            y_data: vec![1.0, 2.0],
+            color: SeriesColor::Blue,
+            style: LineStyle::Solid,
+            kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
+        });
+        let (x0, x1, _, _) = compute_axis_bounds(&sp).expect("bounds");
+        assert_eq!((x0, x1), (1.0, 6.0));
+    }
 }
 
 #[cfg(test)]

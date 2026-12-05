@@ -3265,7 +3265,7 @@ Line plot with vertical error whiskers and caps (MATLAB-compatible forms).
 - `errorbar(x, y, e)` — explicit `x`, symmetric errors
 - `errorbar(x, y, neg, pos)` — asymmetric lower / upper lengths
 
-Lengths of `x`, `y`, and the error vector(s) must match. Error lengths are taken in absolute value. Optional style / colour / `"label"` / title arguments follow the same rules as `plot()`. Series colours come from the theme colour cycle (or an explicit colour); whiskers use that same colour. Works with `hold`, `subplot`, `legend`, `title`, `xlabel`, and `ylabel`. HTML / notebook Plotly output carries `error_y` with `array` / `arrayminus`.
+Lengths of `x`, `y`, and the error vector(s) must match. Error lengths are taken in absolute value. Optional style / colour / `"label"` / title arguments follow the same rules as `plot()` (including MATLAB `LineSpec` strings such as `"r--"`). Series colours come from the theme colour cycle (or an explicit colour); whiskers use that same colour. Works with `hold`, `subplot`, `legend`, `title`, `xlabel`, and `ylabel`. Auto axis limits pad the x range by the horizontal cap half-width (and fold whisker tips into the y span before the usual margin) so end caps stay inside the axes; an explicit `xlim` / `ylim` still wins. HTML / notebook Plotly output carries `error_y` with `array` / `arrayminus`.
 ```
 x = 1:5;
 y = [1.0, 2.1, 1.8, 2.9, 2.4];

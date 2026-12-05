@@ -15,7 +15,16 @@ should re-validate against those entries when upgrading.
   notebook Plotly emits `error_y` (`array` / `arrayminus`); terminal and
   SVG draw whiskers + caps; the viewer wire protocol carries optional
   `y_err_neg` / `y_err_pos`. Works with `hold`, `subplot`, `legend`, and
-  axis labels. Example notebook: `examples/notebooks/errorbar.md`.
+  axis labels. Auto limits pad x by the cap half-width so end caps stay
+  inside the axes (explicit `xlim`/`ylim` win). Example notebook:
+  `examples/notebooks/errorbar.md`.
+
+### Fixed
+- **SVG/PNG gridlines now align with axis tick labels.** The file backend
+  used to draw a fixed 5×5 evenly-spaced mesh independent of plotters'
+  tick selection, so horizontal lines landed between the labelled ticks
+  (e.g. ticks at 0.5 steps while gridlines sat near 1.1 / 1.7 / …).
+  Gridlines reuse the same major-tick key-points as the axis labels.
 
 ## 0.3.111
 
