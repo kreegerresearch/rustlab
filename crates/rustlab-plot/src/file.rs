@@ -943,6 +943,50 @@ where
                     ))
                     .map_err(err)?;
             }
+            PlotKind::ErrorBar => {
+                let neg = s.y_err_neg.as_deref().unwrap_or(&[]);
+                let pos = s.y_err_pos.as_deref().unwrap_or(&[]);
+                for seg in crate::errorbar::polylines(&s.x_data, &s.y_data, neg, pos) {
+                    chart
+                        .draw_series(LineSeries::new(seg, color.stroke_width(1)))
+                        .map_err(err)?;
+                }
+                let centre: Vec<(f64, f64)> = s
+                    .x_data
+                    .iter()
+                    .copied()
+                    .zip(s.y_data.iter().copied())
+                    .collect();
+                let mut labelled = false;
+                for run in clip_polyline(&centre, (x_lo, x_hi, y_lo, y_hi)) {
+                    let anno = chart
+                        .draw_series(LineSeries::new(run, color.stroke_width(2)))
+                        .map_err(err)?;
+                    if has_label && !labelled {
+                        anno.label(label.clone()).legend(move |(x, y)| {
+                            PathElement::new(vec![(x, y), (x + 20, y)], color)
+                        });
+                        labelled = true;
+                    }
+                }
+                chart
+                    .draw_series(
+                        s.x_data
+                            .iter()
+                            .copied()
+                            .zip(s.y_data.iter().copied())
+                            .filter(|&p| in_bounds(p, (x_lo, x_hi, y_lo, y_hi)))
+                            .map(|(x, y)| Circle::new((x, y), 3, rgb.filled())),
+                    )
+                    .map_err(err)?;
+                if has_label && !labelled {
+                    chart
+                        .draw_series(LineSeries::new(Vec::<(f64, f64)>::new(), color))
+                        .map_err(err)?
+                        .label(label)
+                        .legend(move |(x, y)| PathElement::new(vec![(x, y), (x + 20, y)], color));
+                }
+            }
             PlotKind::Scatter => {
                 let bounds = (x_lo, x_hi, y_lo, y_hi);
                 let anno = chart
@@ -4868,6 +4912,8 @@ mod tests {
             color,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
         sp
     }

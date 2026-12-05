@@ -440,6 +440,8 @@ mod tests {
             style: WireLineStyle::Solid,
             kind: WirePlotKind::Line,
             x_labels: None,
+            y_err_neg: None,
+            y_err_pos: None,
         }
     }
 

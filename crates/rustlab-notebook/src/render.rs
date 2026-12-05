@@ -5412,6 +5412,8 @@ mod tests {
             color: SeriesColor::Blue,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
         let blocks = vec![Rendered::Code {
             source: "x = 1:2\nplot(x)".to_string(),
@@ -5479,6 +5481,8 @@ mod tests {
             color: SeriesColor::Blue,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
         let blocks = vec![Rendered::Code {
             source: "x = 1:2\nplot(x)".to_string(),

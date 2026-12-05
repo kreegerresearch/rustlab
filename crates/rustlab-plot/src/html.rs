@@ -881,6 +881,42 @@ yaxis{ax}: {{ domain: [{y0:.4}, {y1:.4}], anchor: "{x_id}", automargin: true, ti
                         ya = yaxis_ref,
                     ));
                 }
+                PlotKind::ErrorBar => {
+                    let legend_attr = if series.label.is_empty() {
+                        ", showlegend: false"
+                    } else {
+                        ""
+                    };
+                    let dash = match series.style {
+                        LineStyle::Solid => "solid",
+                        LineStyle::Dashed => "dash",
+                    };
+                    let pos = series
+                        .y_err_pos
+                        .as_ref()
+                        .map(|v| json_f64_array(v))
+                        .unwrap_or_else(|| "[]".into());
+                    let neg = series
+                        .y_err_neg
+                        .as_ref()
+                        .map(|v| json_f64_array(v))
+                        .unwrap_or_else(|| "[]".into());
+                    traces.push_str(&format!(
+                        r#"{{ x: {x}, y: {y}, type: "{stype}", mode: "lines+markers", name: "{name}", line: {{ color: "{color}", dash: "{dash}" }}, marker: {{ color: "{color}", size: 6 }}, error_y: {{ type: "data", symmetric: false, array: {pos}, arrayminus: {neg}, color: "{color}" }}, xaxis: "{xa}", yaxis: "{ya}"{legend} }},
+"#,
+                        stype = scatter_type,
+                        x = json_f64_array(&series.x_data),
+                        y = json_f64_array(&series.y_data),
+                        name = escape_js(&series.label),
+                        color = color_str,
+                        dash = dash,
+                        pos = pos,
+                        neg = neg,
+                        xa = xaxis_ref,
+                        ya = yaxis_ref,
+                        legend = legend_attr,
+                    ));
+                }
             }
         }
     }
@@ -1051,6 +1087,8 @@ mod tests {
                 style: LineStyle::Solid,
                 label: "S21".into(),
                 kind: PlotKind::Line,
+                y_err_neg: None,
+                y_err_pos: None,
             });
         }
         let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
@@ -1147,6 +1185,8 @@ mod tests {
             color: SeriesColor::Cyan,
             style: LineStyle::Solid,
             kind: PlotKind::Bar,
+            y_err_neg: None,
+            y_err_pos: None,
         });
 
         let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
@@ -1197,6 +1237,8 @@ mod tests {
             color: SeriesColor::Cyan,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
 
         let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
@@ -1236,6 +1278,8 @@ mod tests {
             color: SeriesColor::Cyan,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
 
         let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
@@ -1263,6 +1307,8 @@ mod tests {
             color: SeriesColor::Cyan,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
         let div2 = render_figure_plotly_div(&fig2, "plot", Theme::default().colors());
         assert!(
@@ -1290,6 +1336,8 @@ mod tests {
                 color: SeriesColor::Cyan,
                 style: LineStyle::Solid,
                 kind: PlotKind::Line,
+                y_err_neg: None,
+                y_err_pos: None,
             });
         }
         let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
@@ -1324,6 +1372,8 @@ mod tests {
             color: SeriesColor::Cyan,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
         let theme = Theme::default().colors();
         let div = render_figure_plotly_div(&fig, "plot", theme);
@@ -1421,6 +1471,8 @@ mod tests {
             color: SeriesColor::Cyan,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         }
     }
 
@@ -1535,6 +1587,8 @@ mod tests {
             color: SeriesColor::Red,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
         let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
         assert_eq!(div.matches(r#"type: "scatter""#).count(), 2, "{div}");

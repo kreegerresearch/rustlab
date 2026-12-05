@@ -35,7 +35,7 @@
 | ID | Item | Feature / use case | Value | Source | Notes |
 |----|------|--------------------|-------|--------|-------|
 | B1 | `hold on` persists across notebook blocks | Hold across cells | High | notes | **Moved to Needs clarification.** Batch render already preserves the figure across blocks when hold is on (`crates/rustlab-notebook/src/execute.rs`, `run_code_block_capturing`). Need the failing case: watch server, scoped re-render, HTML, or something else. |
-| B2 | Error bars on plots | `errorbar` / yerr | High | notes | Verified: no `errorbar` builtin exists. Cross-backend rule (Rule 9) applies. |
+| B2 | Error bars on plots | `errorbar` / yerr | High | notes | **In progress (0.3.114):** vertical `errorbar(y,e)` / `(x,y,e)` / `(x,y,neg,pos)` with HTML/terminal/SVG/viewer. Horizontal / both and PDF polish optional. |
 | B3 | Blue on black | Fix unreadable theme contrast | High | notes | Viewer vs HTML vs terminal TBD |
 | B4 | Display the entire vector | Don't truncate (or opt-in full dump) | Medium–High | notes | |
 | B5 | `ans` should be the last result | `ans` bound to the last unassigned expression | Medium | notes | Verified: no `ans` binding exists in the evaluator. |

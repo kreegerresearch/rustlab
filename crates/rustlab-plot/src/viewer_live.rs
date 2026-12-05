@@ -151,6 +151,8 @@ impl LivePlot for ViewerFigure {
                 style: WireLineStyle::Solid,
                 kind: WirePlotKind::Line,
                 x_labels: None,
+                y_err_neg: None,
+                y_err_pos: None,
             }],
         };
         let send = self.client.as_mut().unwrap().send_nowait(&msg);
@@ -377,6 +379,7 @@ pub fn kind_to_wire(k: &PlotKind) -> WirePlotKind {
         PlotKind::Stem => WirePlotKind::Stem,
         PlotKind::Bar => WirePlotKind::Bar,
         PlotKind::Scatter => WirePlotKind::Scatter,
+        PlotKind::ErrorBar => WirePlotKind::ErrorBar,
     }
 }
 
@@ -893,6 +896,8 @@ pub(crate) fn smith_grid_wire(grid: crate::smith::SmithGrid) -> Vec<WireSeries> 
                 style: rustlab_proto::WireLineStyle::Solid,
                 kind: rustlab_proto::WirePlotKind::Line,
                 x_labels: None,
+                y_err_neg: None,
+                y_err_pos: None,
             }
         })
         .collect()
@@ -943,11 +948,18 @@ fn prepare_series_for_viewer(
     let n = x.len().min(y.len());
     let x = &x[..n];
     let y = &y[..n];
-    if matches!(kind, PlotKind::Bar) {
+    // Bar and errorbar keep every sample — enveloping would drop whiskers
+    // / change bar widths.
+    if matches!(kind, PlotKind::Bar | PlotKind::ErrorBar) {
         let bytes = estimated_xy_bytes(n, n);
         if bytes > MAX_MSG_LEN as usize {
+            let what = if matches!(kind, PlotKind::Bar) {
+                "bar"
+            } else {
+                "errorbar"
+            };
             return Err(PlotError::ViewerPayloadTooLarge(format!(
-                "bar series has {n} bars (about {bytes} bytes), over the {MAX_MSG_LEN}-byte viewer IPC limit"
+                "{what} series has {n} points (about {bytes} bytes), over the {MAX_MSG_LEN}-byte viewer IPC limit"
             )));
         }
         return Ok(PreparedSeries {
@@ -997,6 +1009,18 @@ fn series_to_wire(
             style: style_to_wire(&s.style),
             kind: kind_to_wire(&s.kind),
             x_labels: if keep_labels { x_labels.clone() } else { None },
+            // Envelope decimation drops per-point errors; only forward them
+            // when the series length is unchanged.
+            y_err_neg: if prepared.output_len == prepared.input_len {
+                s.y_err_neg.clone()
+            } else {
+                None
+            },
+            y_err_pos: if prepared.output_len == prepared.input_len {
+                s.y_err_pos.clone()
+            } else {
+                None
+            },
         });
     }
     let bytes = panel_update_bytes(&wire);
@@ -1457,6 +1481,8 @@ mod tests {
             color: SeriesColor::Blue,
             style: LineStyle::Solid,
             kind,
+            y_err_neg: None,
+            y_err_pos: None,
         }
     }
 
@@ -1543,6 +1569,8 @@ mod tests {
             color: SeriesColor::Blue,
             style: LineStyle::Solid,
             kind: PlotKind::Bar,
+            y_err_neg: None,
+            y_err_pos: None,
         };
         let err = series_to_wire(&[series], &None).unwrap_err();
         let PlotError::ViewerPayloadTooLarge(msg) = err else {
@@ -1639,6 +1667,8 @@ mod tests {
             color: SeriesColor::Blue,
             style: LineStyle::Solid,
             kind: PlotKind::Bar,
+            y_err_neg: None,
+            y_err_pos: None,
         });
         let rates = prior();
         let w = plot_size_warning(&fig, &rates);

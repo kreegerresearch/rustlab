@@ -673,6 +673,7 @@ Mixed sparse+dense pairs auto-promote to dense.
 | `plot(x1, y1, x2, y2, ...)` | One series per pair. A line spec (`r`, `b--`, `ko`) may follow a pair. A dangling x is an error. `plot(y1, y2)` is one pair |
 | `plot(v, "color", "r", "label", "name", "style", "dashed")` | Key-value options; colors: `r g b c m y k w` or full names |
 | `stem(v)` / `stem(v, "title")` | Stem plot |
+| `errorbar(y, e)` / `errorbar(x, y, e)` / `errorbar(x, y, neg, pos)` | Vertical error bars with caps; style/color like `plot()` |
 | `bar(y)` / `bar(x, y)` / `bar(y, "title")` | Bar chart |
 | `bar(labels, y)` / `bar(labels, y, "title")` | Categorical bar chart (labels is a string array) |
 | `bar(M)` / `bar(x, M)` / `bar(x, M, "title")` | Grouped bar chart (each column = group) |

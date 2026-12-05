@@ -6,6 +6,17 @@ several PRs while that version is current. **Breaking / behavior changes**
 get their own subsection with migration guidance — downstream script owners
 should re-validate against those entries when upgrading.
 
+## 0.3.114
+
+### Added
+- **`errorbar(y, e)` / `errorbar(x, y, e)` / `errorbar(x, y, neg, pos)`** —
+  MATLAB-compatible vertical error bars with caps. Optional style/color
+  arguments match `plot()`. Series colours follow the theme cycle. HTML /
+  notebook Plotly emits `error_y` (`array` / `arrayminus`); terminal and
+  SVG draw whiskers + caps; the viewer wire protocol carries optional
+  `y_err_neg` / `y_err_pos`. Works with `hold`, `subplot`, `legend`, and
+  axis labels. Example notebook: `examples/notebooks/errorbar.md`.
+
 ## 0.3.111
 
 ### Breaking / behavior changes

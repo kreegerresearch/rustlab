@@ -153,6 +153,8 @@ pub enum PlotKind {
     Stem,
     Bar,
     Scatter,
+    /// Centre line (or markers) with vertical error bars and caps.
+    ErrorBar,
 }
 
 /// One data series in a subplot.
@@ -164,6 +166,12 @@ pub struct Series {
     pub color: SeriesColor,
     pub style: LineStyle,
     pub kind: PlotKind,
+    /// Lower vertical error lengths (`y − neg`). `None` when unused.
+    pub y_err_neg: Option<Vec<f64>>,
+    /// Upper vertical error lengths (`y + pos`). `None` when unused.
+    /// When both are `Some`, lengths must match `y_data`. Symmetric
+    /// `errorbar(x, y, e)` stores the same vector in both.
+    pub y_err_pos: Option<Vec<f64>>,
 }
 
 /// Discriminator for the three heatmap-shaped builtins: continuous-value
@@ -447,6 +455,10 @@ impl SubplotState {
                 }
             }
             if y_log {
+                // Error lengths are deltas in linear space; drop them so a
+                // log-y errorbar falls back to the centre line only.
+                s.y_err_neg = None;
+                s.y_err_pos = None;
                 for v in &mut s.y_data {
                     *v = v.log10();
                 }
@@ -614,8 +626,23 @@ fn hash_series(h: &mut u64, s: &Series) {
             PlotKind::Stem => 2,
             PlotKind::Bar => 3,
             PlotKind::Scatter => 4,
+            PlotKind::ErrorBar => 5,
         },
     );
+    match &s.y_err_neg {
+        Some(v) => {
+            hmix(h, 1);
+            hf64s(h, v);
+        }
+        None => hmix(h, 0),
+    }
+    match &s.y_err_pos {
+        Some(v) => {
+            hmix(h, 1);
+            hf64s(h, v);
+        }
+        None => hmix(h, 0),
+    }
 }
 
 fn hash_heatmap(h: &mut u64, hm: &HeatmapData) {
@@ -1459,10 +1486,18 @@ pub(crate) fn compute_axis_bounds(sp: &SubplotState) -> Option<(f64, f64, f64, f
             x_data_min = x_data_min.min(v);
             x_data_max = x_data_max.max(v);
         }
-        for &v in &s.y_data {
+        for (i, &v) in s.y_data.iter().enumerate() {
             any_y = true;
-            y_data_min = y_data_min.min(v);
-            y_data_max = y_data_max.max(v);
+            let lo = match &s.y_err_neg {
+                Some(e) if i < e.len() && e[i].is_finite() => v - e[i].abs(),
+                _ => v,
+            };
+            let hi = match &s.y_err_pos {
+                Some(e) if i < e.len() && e[i].is_finite() => v + e[i].abs(),
+                _ => v,
+            };
+            y_data_min = y_data_min.min(lo).min(hi);
+            y_data_max = y_data_max.max(lo).max(hi);
         }
     }
     if !any_x || !any_y {
@@ -1605,6 +1640,8 @@ mod content_hash_tests {
             color: SeriesColor::Blue,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
         assert_ne!(drawn.content_hash(), fig.content_hash());
         assert!(drawn.has_drawable_content());

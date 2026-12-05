@@ -3258,6 +3258,24 @@ stem(real(h), "Impulse Response")
 stem(n, h, "color", "red", "label", "h[n]")
 ```
 
+### `errorbar(y, e)` / `errorbar(x, y, e)` / `errorbar(x, y, neg, pos)`
+Line plot with vertical error whiskers and caps (MATLAB-compatible forms).
+
+- `errorbar(y, e)` — `y` vs sample indices `0..n-1`, symmetric errors `e`
+- `errorbar(x, y, e)` — explicit `x`, symmetric errors
+- `errorbar(x, y, neg, pos)` — asymmetric lower / upper lengths
+
+Lengths of `x`, `y`, and the error vector(s) must match. Error lengths are taken in absolute value. Optional style / colour / `"label"` / title arguments follow the same rules as `plot()`. Series colours come from the theme colour cycle (or an explicit colour); whiskers use that same colour. Works with `hold`, `subplot`, `legend`, `title`, `xlabel`, and `ylabel`. HTML / notebook Plotly output carries `error_y` with `array` / `arrayminus`.
+```
+x = 1:5;
+y = [1.0, 2.1, 1.8, 2.9, 2.4];
+e = [0.2, 0.15, 0.25, 0.1, 0.2];
+errorbar(x, y, e, "r", "label", "mean");
+title("Measurements");
+xlabel("trial");
+ylabel("value");
+```
+
 ### `plotdb(Hz [, title])`
 Frequency response in dB. `Hz` is the 2×n matrix returned by `freqz()` or `spectrum()`.
 - x-axis: frequency in Hz
