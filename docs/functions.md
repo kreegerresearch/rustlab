@@ -3931,6 +3931,59 @@ L   = tf(sys.A, sys.B, K, 0)
 nyquist(L)                    % locus skirts the unit circle around -1
 ```
 
+### `c2d(sys, Ts)` / `c2d(A, B, C, D, Ts)` / `c2d(num, den, Ts)`
+
+Convert a continuous-time LTI system to discrete time.
+
+Rustlab already has `tf` / `ss` system objects, but they do **not** store a
+sample time, so `Ts` is always an argument (including for `d2c`). Supported
+forms:
+
+```
+sysd = c2d(sys, Ts)                         % tf or ss → same type
+sysd = c2d(sys, Ts, "zoh"|"foh"|"tustin"|"matched")
+sysd = c2d(sys, Ts, "tustin", w)            % prewarp at w rad/s
+sysd = c2d(sys, Ts, "prewarp", w)           % same as tustin + w
+[Ad, Bd, Cd, Dd] = c2d(A, B, C, D, Ts)
+[numd, dend] = c2d(num, den, Ts)
+```
+
+Methods:
+
+| Method | Notes |
+|---|---|
+| `"zoh"` (default) | Zero-order hold via the augmented-matrix `expm` |
+| `"foh"` | First-order (triangle) hold — Franklin / Octave form |
+| `"tustin"` | Bilinear; optional prewarp frequency (rad/s) |
+| `"matched"` | Pole-zero matching (SISO only); pads excess poles with $z=-1$ and matches DC gain (or a mid-band gain when the plant has an integrator) |
+
+Single-output ABCD form returns an `ss` value; single-output polynomial form
+returns a `tf`. `Ts` must be a positive finite scalar.
+
+```
+sys = ss(-2, 2, 1, 0);
+sysd = c2d(sys, 0.1);                  % ZOH
+[Ad, Bd, Cd, Dd] = c2d(-1, 1, 1, 0, 0.05, "tustin");
+[numd, dend] = c2d([1], [1, 0.4, 1], 0.1, "matched");
+```
+
+### `d2c(sys, Ts)` / `d2c(Ad, Bd, Cd, Dd, Ts)` / `d2c(numd, dend, Ts)`
+
+Convert a discrete-time LTI system to continuous time. Same calling forms as
+`c2d`. Because rustlab `tf` / `ss` values do not carry `Ts`, the sample time is
+**always required** (unlike MATLAB `d2c(sys)`).
+
+Methods: `"zoh"` (default) and `"tustin"` (optional prewarp). ZOH uses the
+matrix logarithm of the augmented discrete matrix; it errors clearly when that
+logarithm is undefined over the reals (zero or negative-real eigenvalues of
+`Ad` — try `"tustin"` or a different `Ts`).
+
+```
+[Ad, Bd, Cd, Dd] = c2d(A, B, C, D, Ts);
+[Ar, Br, Cr, Dr] = d2c(Ad, Bd, Cd, Dd, Ts);   % ≈ A,B,C,D
+sysc = d2c(sysd, Ts, "tustin");
+```
+
 ### `step(G)` / `step(G, t_end)` / `[y, t] = step(G)`
 
 Unit step response. Always plots; returns data as a tuple.

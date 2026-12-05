@@ -6,6 +6,19 @@ several PRs while that version is current. **Breaking / behavior changes**
 get their own subsection with migration guidance — downstream script owners
 should re-validate against those entries when upgrading.
 
+## 0.3.116
+
+### Added
+- **`c2d` / `d2c`** — MATLAB-compatible continuous ↔ discrete conversion on
+  existing `tf` / `ss` objects plus the plain matrix and polynomial forms
+  (`[Ad,Bd,Cd,Dd] = c2d(A,B,C,D,Ts,method)`, `[numd,dend] = c2d(num,den,Ts,method)`).
+  Methods: `"zoh"` (default, augmented-matrix `expm` / `logm`), `"foh"` (`c2d`
+  only), `"tustin"` with optional prewarp frequency, and `"matched"` (`c2d`
+  SISO). `tf`/`ss` do not store `Ts`, so `d2c` always requires it. ZOH `d2c`
+  errors clearly when the real matrix logarithm is undefined (zero or
+  negative-real eigenvalues). Pure Rust (`eval/c2d.rs`). Example notebook:
+  `examples/notebooks/c2d.md`.
+
 ## 0.3.111
 
 ### Breaking / behavior changes

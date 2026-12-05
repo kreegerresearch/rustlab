@@ -1458,6 +1458,8 @@ primary     = NUMBER | STRING | IDENT
 | `lyap` | `lyap(A, Q)` | Solve A*X + X*A' + Q = 0 (Kronecker vectorization; n≤50 practical) |
 | `gram` | `gram(A, B, "c")` / `gram(A, C, "o")` | Controllability or observability Gramian via lyap |
 | `care` | `care(A, B, Q, R)` | Continuous Algebraic Riccati Equation → P |
+| `c2d` | `sysd = c2d(sys, Ts [, method])` / `[Ad,Bd,Cd,Dd] = c2d(A,B,C,D,Ts [, method])` / `[numd,dend] = c2d(num,den,Ts [, method])` | Continuous→discrete. Methods: `"zoh"` (default, augmented `expm`), `"foh"`, `"tustin"` (optional prewarp rad/s), `"matched"` (SISO). `tf`/`ss` do not store `Ts`. |
+| `d2c` | `sysc = d2c(sys, Ts [, method])` / `[A,B,C,D] = d2c(Ad,Bd,Cd,Dd,Ts [, method])` / `[num,den] = d2c(numd,dend,Ts [, method])` | Discrete→continuous. Methods: `"zoh"` (default, matrix `logm`; errors on zero/negative-real eigenvalues), `"tustin"` (optional prewarp). `Ts` always required. |
 | `dare` | `dare(A, B, Q, R)` | Discrete Algebraic Riccati Equation → P |
 | `place` | `place(A, B, poles)` | Ackermann pole placement (SISO only) → gain vector K |
 | `freqresp` | `freqresp(A, B, C, D, w)` | H(jω) at each ω; SISO → complex vector, MIMO → complex matrix |

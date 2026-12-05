@@ -385,6 +385,8 @@ stacked = cat(3, [1,2;3,4], [5,6;7,8])    # Tensor3(2, 2, 2)
 | `pole(G)` | Poles of a transfer function |
 | `zero(G)` | Zeros of a transfer function |
 | `ss(G)` / `ss(A, B, C, D)` | Convert TF to state-space (observable canonical form), or build SS directly from matrices |
+| `c2d(sys, Ts [, method])` / `c2d(A,B,C,D,Ts [, method])` / `c2d(num,den,Ts [, method])` | Continuous→discrete. Methods `"zoh"` (default), `"foh"`, `"tustin"` (+ optional prewarp rad/s), `"matched"` (SISO). `tf`/`ss` do not store `Ts`. |
+| `d2c(sys, Ts [, method])` / `d2c(Ad,Bd,Cd,Dd,Ts [, method])` / `d2c(numd,dend,Ts [, method])` | Discrete→continuous. Methods `"zoh"` (default; `logm`, errors on negative-real eigs), `"tustin"`. `Ts` always required. |
 | `ctrb(A, B)` | Controllability matrix |
 | `obsv(A, C)` | Observability matrix |
 | `bode(sys)` | Bode plot in terminal |
