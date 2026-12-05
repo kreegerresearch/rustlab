@@ -35,6 +35,7 @@ Look up builtins from the shell: `rustlab docs <name>` (detail), `rustlab docs d
 | `[X, Y] = f(...)` | Destructuring assignment |
 | `1:5`, `0:0.5:2`, `10:-1:1` | Range: `start:stop` or `start:step:stop` |
 | `.*`, `./`, `.\`, `.^` | Element-wise multiply, divide, swapped divide (`A .\ B` is `B ./ A`), power |
+| `^` | Matrix power on a square matrix (MATLAB `mpower`: `A^0 = I`, integer via squaring, negative via `inv`, non-integer / scalar^matrix via eig). Scalar and vector `^` stay element-wise. Non-square → error; use `.^` for element-wise |
 | `*` | Matrix multiply |
 | `\` | Left division `A\b`. A vector on the right is a column and one solution is `n×1`. A triangular square uses a triangular solve. A Hermitian positive-definite square uses Cholesky. Any other square uses LU, including a zero pivot (`Inf`). Rectangular `A` uses QR and a basic solution. A scalar left side divides element-wise. Square sparse `A` uses `spsolve` |
 | `/` | Right division `B/A` (`X*A = B`), including a scalar numerator (`2/M`). A scalar denominator (`M/2`) stays element-wise. Two vectors are still an error; use `./` |
