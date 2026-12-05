@@ -461,6 +461,10 @@ pub const HELP: &[HelpEntry] = &[
         detail: "zero(G)  — complex vector of transmission zeros (roots of numerator)\n\nExample:\n  G = tf([1, 1], [1, 2, 10])\n  z = zero(G)  % ≈ -1" },
     HelpEntry { name: "ss", brief: "Construct or convert to state-space",
         detail: "ss(G)            — convert transfer function to observable canonical form\nss(A, B, C, D)   — build state-space directly from matrices (SISO or MIMO shapes)\n\nValidation: A is n×n; B is n×m; C is p×n; D is p×m (scalar 0 broadcast to p×m).\nAccess fields: sys.A, sys.B, sys.C, sys.D\n\nExample:\n  G   = tf([10], [1, 2, 10])\n  sys = ss(G)\n  sys = ss([0,1; -4,-0.5], [0;1], [1,0], 0)" },
+    HelpEntry { name: "c2d", brief: "Continuous-to-discrete conversion",
+        detail: "sysd = c2d(sys, Ts)\nsysd = c2d(sys, Ts, method)\n[Ad, Bd, Cd, Dd] = c2d(A, B, C, D, Ts [, method])\n[numd, dend] = c2d(num, den, Ts [, method])\n\n  Ts     — positive sample time (seconds). Always required: tf/ss do not store Ts.\n  method — \"zoh\" (default), \"foh\", \"tustin\" [, w], \"prewarp\", w, or \"matched\" (SISO).\n  w      — optional prewarp frequency in rad/s for tustin/prewarp.\n\nZOH uses the augmented-matrix expm. FOH is the Franklin/Octave triangle hold.\nTustin is the bilinear transform (Cd/Dd also change). Matched maps poles/zeros\nwith z = exp(s·Ts), pads excess poles with z = −1, and matches DC gain.\n\nExample:\n  sys = ss(-2, 2, 1, 0)\n  sysd = c2d(sys, 0.1)\n  [Ad, Bd, Cd, Dd] = c2d(-1, 1, 1, 0, 0.05, \"tustin\")" },
+    HelpEntry { name: "d2c", brief: "Discrete-to-continuous conversion",
+        detail: "sysc = d2c(sys, Ts)\nsysc = d2c(sys, Ts, method)\n[A, B, C, D] = d2c(Ad, Bd, Cd, Dd, Ts [, method])\n[num, den] = d2c(numd, dend, Ts [, method])\n\n  Ts     — positive sample time (always required; tf/ss do not store Ts).\n  method — \"zoh\" (default) or \"tustin\" [, w] / \"prewarp\", w.\n\nZOH inverts via the matrix logarithm of the augmented discrete matrix and\nerrors clearly when Ad has a zero or negative-real eigenvalue (try tustin).\n\nExample:\n  [Ad, Bd, Cd, Dd] = c2d(A, B, C, D, Ts)\n  [Ar, Br, Cr, Dr] = d2c(Ad, Bd, Cd, Dd, Ts)   % round trip" },
     HelpEntry { name: "ctrb", brief: "Controllability matrix",
         detail: "ctrb(A, B)  — [B, AB, A²B, …]  (n × n·p matrix)\n\nFull column rank ↔ system is controllable.\n\nExample:\n  sys = ss(G)\n  Wc  = ctrb(sys.A, sys.B)\n  rank(Wc)   % should equal n for controllable system" },
     HelpEntry { name: "obsv", brief: "Observability matrix",
@@ -1770,7 +1774,7 @@ pub static CATEGORIES: &[CategoryRow] = &[
     CategoryRow {
         toolbox: "controls",
         subcategory: "Models",
-        names: &["tf", "tfdata", "ss", "pole", "zero"],
+        names: &["tf", "tfdata", "ss", "pole", "zero", "c2d", "d2c"],
     },
     CategoryRow {
         toolbox: "controls",

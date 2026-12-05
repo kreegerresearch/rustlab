@@ -354,6 +354,9 @@ impl BuiltinRegistry {
         r.register("tfdata", builtin_tfdata);
         r.register("pole", builtin_pole);
         r.register("zero", builtin_zero);
+        // Continuous ↔ discrete conversion
+        r.register_nargout("c2d", super::c2d::builtin_c2d);
+        r.register_nargout("d2c", super::c2d::builtin_d2c);
         // State-space (Phase 3)
         r.register("ss", builtin_ss);
         r.register("ctrb", builtin_ctrb);
@@ -8515,7 +8518,11 @@ fn extract_freq_response(val: &Value) -> Result<(rustlab_core::RVector, CVector)
 
 /// Extract the real part of any numeric Value as an RVector.
 /// Coerce a Value to CMatrix: Matrix passes through, Scalar becomes 1×1, Vector becomes n×1.
-fn to_cmatrix_arg(val: &Value, fn_name: &str, arg_name: &str) -> Result<CMatrix, ScriptError> {
+pub(super) fn to_cmatrix_arg(
+    val: &Value,
+    fn_name: &str,
+    arg_name: &str,
+) -> Result<CMatrix, ScriptError> {
     match val {
         Value::Matrix(m) => Ok((**m).clone()),
         Value::Scalar(n) => Ok(Array2::from_elem((1, 1), Complex::new(*n, 0.0))),
@@ -8540,7 +8547,11 @@ fn to_cmatrix_arg(val: &Value, fn_name: &str, arg_name: &str) -> Result<CMatrix,
 /// Like `to_cmatrix_arg`, but a `Value::Vector` is treated as a 1×n *row* matrix
 /// rather than the default n×1 column. Use for arguments that semantically want
 /// a row (e.g. the C matrix in a SISO state-space).
-fn to_cmatrix_arg_row(val: &Value, fn_name: &str, arg_name: &str) -> Result<CMatrix, ScriptError> {
+pub(super) fn to_cmatrix_arg_row(
+    val: &Value,
+    fn_name: &str,
+    arg_name: &str,
+) -> Result<CMatrix, ScriptError> {
     if let Value::Vector(v) = val {
         return Ok(Array2::from_shape_fn((1, v.len()), |(_, j)| v[j]));
     }
@@ -10660,7 +10671,7 @@ fn builtin_expm(args: Vec<Value>) -> Result<Value, ScriptError> {
 /// The scaling threshold keeps ‖A/2^s‖₁ ≤ 0.537, inside the range where
 /// this [6/6] approximant matches the closed forms locked in by the tests
 /// (a plane rotation, a Jordan block, and the Moler–Van Loan matrix).
-fn matrix_expm(a: &CMatrix) -> Result<CMatrix, String> {
+pub(super) fn matrix_expm(a: &CMatrix) -> Result<CMatrix, String> {
     let n = a.nrows();
 
     // 1-norm (largest column sum of absolute values)
@@ -12402,7 +12413,12 @@ fn builtin_tf(args: Vec<Value>) -> Result<Value, ScriptError> {
 }
 
 /// Convert a SISO state-space (A, B, C, D) to a TransferFn via Faddeev–LeVerrier.
-fn ss_to_tf(a: &CMatrix, b: &CMatrix, c: &CMatrix, d: &CMatrix) -> Result<Value, ScriptError> {
+pub(super) fn ss_to_tf(
+    a: &CMatrix,
+    b: &CMatrix,
+    c: &CMatrix,
+    d: &CMatrix,
+) -> Result<Value, ScriptError> {
     let n = a.nrows();
     if a.ncols() != n {
         return Err(ScriptError::runtime(format!(
@@ -12572,7 +12588,7 @@ fn builtin_zero(args: Vec<Value>) -> Result<Value, ScriptError> {
 // ── Phase 3: State-Space builtins ─────────────────────────────────────────────
 
 /// Convert a TransferFn to observable canonical form StateSpace.
-fn tf_to_ss(num: &[f64], den: &[f64]) -> Result<Value, String> {
+pub(super) fn tf_to_ss(num: &[f64], den: &[f64]) -> Result<Value, String> {
     use ndarray::Array2;
 
     if den.is_empty() {
@@ -12680,7 +12696,7 @@ fn builtin_ss(args: Vec<Value>) -> Result<Value, ScriptError> {
 
 /// Validate state-space shapes and broadcast a 1×1 D to p×m if needed.
 /// Returns the (possibly reshaped) matrices ready to store in Value::StateSpace.
-fn validate_abcd_shapes(
+pub(super) fn validate_abcd_shapes(
     fn_name: &str,
     a: CMatrix,
     b: CMatrix,
