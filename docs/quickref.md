@@ -215,10 +215,10 @@ A `Tensor3` is a complex `(m, n, p)` array — `m` rows, `n` columns, `p` pages.
 | `squeeze(A)` | Drop singleton dims → Matrix / Vector / Scalar; non-Tensor3 inputs pass through |
 | `size(A)` / `size(A, 3)` | `[m, n, p]`; `size(A, 3)` is 1 for a 2-D value |
 | `ndims(A)` | `3` for Tensor3, `2` otherwise (Octave convention) |
-| `A(:, :, k)` | Page slice → Matrix(m, n) |
-| `A(i, :, :)` / `A(:, j, :)` | First- / second-axis slice → Matrix(n, p) / Matrix(m, p). Every singleton is dropped; MATLAB returns `1×n×p` / `m×1×p` and needs `squeeze` (which passes a matrix through here) |
-| `A(i, j, :)` / `A(i, :, k)` / `A(:, j, k)` | 1-D row of p / 1-D row of n / `m×1` column |
-| `A(1:2, :, :)`, `A(:, :, 1:2)` | Ranges keep rank 3 when two or more axes select several elements; a one-element range drops like a scalar |
+| `A(:, :, k)` | Page slice → Matrix(m, n) (trailing singleton dropped, MATLAB) |
+| `A(i, :, :)` / `A(:, j, :)` | First- / second-axis slice → `1×n×p` / `m×1×p` Tensor3 (MATLAB). `squeeze` → Matrix(n, p) / Matrix(m, p) |
+| `A(i, j, :)` / `A(i, :, k)` / `A(:, j, k)` | `1×1×p` Tensor3 / `1×n` matrix / `m×1` column |
+| `A(1:2, :, :)`, `A(:, :, 1:2)` | Ranges keep rank 3 when two or more axes select several elements; a one-element range matches a scalar index |
 | `A(:)` / `A(k)` / `A(idx)` / `A(mask)` | Linear, column-major (`i` fastest, then `j`, then `k`). `A(:)` is a column; `A(T > 0)` (same-size 0/1 Tensor3) is a column |
 | `A(i, j)` | Two subscripts fold the pages: `j` in `1:n*p` (MATLAB) |
 | `A(i, :, :) = M`, `A(:, :, k) = M`, `A(i, j, :) = v`, `A(idx) = v`, `A(mask) = 0` | Assignment takes the same subscripts; `M` has the slice's shape, `v` may be a row or a column, a scalar broadcasts. No growth past the end and no two-subscript write (MATLAB has both) |
@@ -235,7 +235,7 @@ A `Tensor3` is a complex `(m, n, p)` array — `m` rows, `n` columns, `p` pages.
 ```r
 T = reshape(1:24, 2, 3, 4)
 page = T(:, :, 2)              # Matrix(2, 3)
-slab = T(2, :, :)              # Matrix(3, 4) — no double loop, no squeeze
+slab = T(2, :, :)              # Tensor3(1, 3, 4); squeeze(slab) → Matrix(3, 4)
 U = zeros3(2, 2, 3)
 U(:, :, 2) = [1, 2; 3, 4]      # page assignment
 ```
@@ -606,7 +606,7 @@ A matrix is one numeric column per matrix column (`A` → `A1`, `A2`, …). A ve
 | `ijk2k(i, j, kk, ny, nx)` | 3-D version: `k = ((kk-1)*nx + (j-1))*ny + i` |
 | `k2ijk(k, ny, nx)` | `[i, j, kk] = k2ijk(k, ny, nx)` — inverse of `ijk2k` |
 | `full(S)` | Convert sparse to dense (identity for dense inputs) |
-| `S(rows, cols)` | Sparse submatrix when more than one row and more than one column are selected (no densify, O(nnz)); `S(i, j)` is the element; a single row or column is dense (`S(k, :)` a row, `S(:, k)` an `N×1` column) |
+| `S(rows, cols)` | Sparse submatrix for every two-subscript selection except a scalar element (no densify, O(nnz)); `S(i, j)` is the element; `S(k, :)` / `S(:, k)` stay sparse (MATLAB). Use `full(...)` for a dense row/column |
 | `nnz(S)` | Number of stored non-zero entries |
 | `issparse(x)` | 1 if sparse, 0 otherwise |
 | `nonzeros(S)` | Vector of non-zero values in storage order |

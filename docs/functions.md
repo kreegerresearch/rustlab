@@ -2375,7 +2375,7 @@ v(6) = 99       % grows v = [0, 0, 7, 0, 0, 99]
 
 ## Rank-3 Tensors
 
-A `Tensor3` is a complex 3-dimensional array of shape `(m, n, p)` — `m` rows, `n` columns, `p` pages. Elements use 1-based indexing `A(i, j, k)`. A slice drops its singleton dimensions: `A(:, :, k)` is an `m×n` Matrix and `A(i, :, :)` an `n×p` Matrix (MATLAB returns `1×n×p`; see [Indexing and assignment](#indexing-and-assignment)).
+A `Tensor3` is a complex 3-dimensional array of shape `(m, n, p)` — `m` rows, `n` columns, `p` pages. Elements use 1-based indexing `A(i, j, k)`. Slices keep leading / middle singletons and drop only trailing ones, as in MATLAB: `A(:, :, k)` is an `m×n` Matrix and `A(i, :, :)` is `1×n×p` (use `squeeze` for the `n×p` matrix; see [Indexing and assignment](#indexing-and-assignment)).
 
 **Conventions and limitations:**
 - All Tensor3 storage is complex (`C64`); real values are stored with imaginary part 0.
@@ -2405,22 +2405,21 @@ Create an m×n×p tensor with samples drawn from the standard normal `N(0, 1)`.
 
 ### Indexing and assignment
 
-Three subscripts drop **every** singleton dimension of the result. MATLAB keeps them, so `T(i, :, :)` is `1×n×p` there and needs `squeeze`. In rustlab it is already an `n×p` matrix. `squeeze` exists and passes a matrix through, so `squeeze(T(i, :, :))` gives the same matrix in both.
+Three subscripts keep leading / middle singletons and drop only **trailing** singletons, matching MATLAB. `T(i, :, :)` is `1×n×p`; `squeeze(T(i, :, :))` is the `n×p` matrix.
 
 Shapes for `T = reshape(1:24, 2, 3, 4)` (`m, n, p = 2, 3, 4`):
 
-| Read | rustlab | MATLAB |
-|---|---|---|
-| `T(i, :, :)`, `T(end, :, :)` | `n×p` matrix, `M(j, k) = T(i, j, k)` | `1×n×p`; `squeeze` gives `n×p` |
-| `T(i:i, :, :)` (one-element range) | `n×p` matrix | `1×n×p` |
-| `T(:, j, :)` | `m×p` matrix | `m×1×p`; `squeeze` gives `m×p` |
-| `T(:, :, k)`, `T(:, :, end)` | `m×n` matrix | `m×n` |
-| `T(1:2, :, :)`, `T(:, :, 1:2)`, `T(:, 1:2, 2:3)` | Tensor3 of the selected sizes | same |
-| `T(:, :, :)` | the whole Tensor3 | same |
-| `T(:, j, k)` | `m×1` column | `m×1` |
-| `T(i, :, k)` | 1-D row of `n` | `1×n` |
-| `T(i, j, :)` | 1-D row of `p` | `1×1×p`; `squeeze` gives `p×1` (rustlab's `squeeze` keeps the row) |
-| `T(i, j, k)`, `T(end, end, end)` | scalar | scalar |
+| Read | rustlab (= MATLAB) |
+|---|---|
+| `T(i, :, :)`, `T(end, :, :)`, `T(i:i, :, :)` | `1×n×p` Tensor3; `squeeze` → `n×p` |
+| `T(:, j, :)` | `m×1×p` Tensor3; `squeeze` → `m×p` |
+| `T(:, :, k)`, `T(:, :, end)` | `m×n` matrix (trailing singleton dropped) |
+| `T(1:2, :, :)`, `T(:, :, 1:2)`, `T(:, 1:2, 2:3)` | Tensor3 of the selected sizes |
+| `T(:, :, :)` | the whole Tensor3 |
+| `T(:, j, k)` | `m×1` column |
+| `T(i, :, k)` | `1×n` matrix |
+| `T(i, j, :)` | `1×1×p` Tensor3; `squeeze` → length-`p` vector (MATLAB's `squeeze` gives `p×1`) |
+| `T(i, j, k)`, `T(end, end, end)` | scalar |
 | `T(:, [true, false, true], 1)`, `T(:, :, logical(v))` | a logical subscript selects on that axis, same shape rules | same |
 | `T(:)` | `m·n·p × 1` column, column-major (`i` fastest, then `j`, then `k`) | same |
 | `T(k)`, `T(end)`, `T(end-1)` | scalar at that column-major position | same |
@@ -2437,8 +2436,8 @@ T = reshape(1:24, 2, 3, 4)
 T(1, 1, 1)            # → 1
 T(2, 3, 4)            # → 24
 page2 = T(:, :, 2)    # Matrix(2, 3)
-row1 = T(1, :, :)     # Matrix(3, 4) — no squeeze needed
-col2 = T(:, 2, :)     # Matrix(2, 4)
+row1 = T(1, :, :)     # Tensor3(1, 3, 4); squeeze(row1) → Matrix(3, 4)
+col2 = T(:, 2, :)     # Tensor3(2, 1, 4); squeeze(col2) → Matrix(2, 4)
 chunk = T(:, :, 1:2)  # Tensor3(2, 3, 2)
 big = T(T > 20)       # Matrix(4, 1): 21, 22, 23, 24
 ```
@@ -2544,7 +2543,7 @@ Sparse storage keeps only non-zero entries, enabling O(nnz) operations on matric
 The product of two sparse matrices is sparse, as in MATLAB (`S1 * S2`, `R' * R`, `P' * S * P`; since 0.3.88 — it used to be dense). It is computed row by row without a dense intermediate; entries that cancel to exactly zero are not stored. `sparse * dense` and `dense * sparse` are dense.
 
 ### Indexing a sparse matrix
-`S(i, j)` with two scalars is the element. `S(rows, cols)` that selects more than one row **and** more than one column returns a **sparse** matrix, gathered from the stored entries in O(nnz + selected entries) without densifying; subscripts may be vectors, ranges with `end`, `:`, or logical masks, in any order and with repeats, as on a dense matrix. The ordering hint of a `laplacian_*` matrix is not carried over. A single row or column is dense: `S(k, :)` is a row and `S(:, k)` an `N×1` column, the same shapes as on a dense matrix. (MATLAB returns sparse there too.)
+`S(i, j)` with two scalars is the element (a dense scalar). Every other two-subscript selection returns a **sparse** matrix — including a single row `S(k, :)`, a single column `S(:, k)`, empty `S(:, [])`, and multi-row / multi-column blocks — gathered from the stored entries in O(nnz + selected entries) without densifying the whole operator. Subscripts may be vectors, ranges with `end`, `:`, or logical masks, in any order and with repeats, as on a dense matrix. The ordering hint of a `laplacian_*` matrix is not carried over. Use `full(S(k, :))` when a dense row is required.
 
 Symmetric Dirichlet elimination keeps a pinned Laplacian SPD, so Cholesky applies:
 ```

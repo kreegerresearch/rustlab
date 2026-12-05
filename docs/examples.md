@@ -1122,7 +1122,7 @@ print(T(1, 1, 1))               # → 1
 print(T(2, 3, 4))               # → 24
 
 page2 = T(:, :, 2);             # Matrix(2, 3) — trailing singleton dropped
-row1  = T(1, :, :);             # Matrix(3, 4)
+row1  = T(1, :, :);             # Tensor3(1, 3, 4); squeeze(row1) → Matrix(3, 4)
 chunk = T(:, :, 1:2);           # Tensor3(2, 3, 2) — range slice keeps rank
 
 # ── Page assignment ──────────────────────────────────────────────
@@ -1163,7 +1163,7 @@ print(ndims(T_loaded))           # → 3
 
 2. **`reshape(1:24, 2, 3, 4)`** uses a **column-major** walk (the Octave convention): `T(:, 1, 1) = [1; 2]`, `T(:, 2, 1) = [3; 4]`, etc. The 4-argument `reshape` accepts vectors, matrices, or tensors as input and produces a Tensor3 when the last argument is supplied.
 
-3. **Indexing is 1-based** on every axis, including the page axis. Slicing a single trailing axis with `:` keeps the page dimension if you pass a range (`T(:, :, 1:2)` → Tensor3(2, 3, 2)) but drops it for a singleton index (`T(:, :, 2)` → Matrix(2, 3)). Slicing internal singletons keeps them — `T(1, :, :)` returns a Matrix(3, 4) because the row axis collapses, while the page axis is fully retained.
+3. **Indexing is 1-based** on every axis, including the page axis, and matches MATLAB's trailing-singleton rule: a trailing singleton index drops (`T(:, :, 2)` → Matrix(2, 3)), while a leading or middle singleton stays (`T(1, :, :)` → Tensor3(1, 3, 4); use `squeeze` for Matrix(3, 4)). A range that keeps more than one element on an axis keeps rank 3 (`T(:, :, 1:2)` → Tensor3(2, 3, 2)).
 
 4. **Page assignment** — `U(:, :, 2) = [1, 2; 3, 4]` writes a whole 2×2 page. Element assignment works the same as for matrices.
 
