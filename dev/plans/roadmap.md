@@ -35,7 +35,7 @@
 | ID | Item | Feature / use case | Value | Source | Notes |
 |----|------|--------------------|-------|--------|-------|
 | B1 | `hold on` persists across notebook blocks | Hold across cells | High | notes | **Moved to Needs clarification.** Batch render already preserves the figure across blocks when hold is on (`crates/rustlab-notebook/src/execute.rs`, `run_code_block_capturing`). Need the failing case: watch server, scoped re-render, HTML, or something else. |
-| B2 | Error bars on plots | `errorbar` / yerr | High | notes | Verified: no `errorbar` builtin exists. Cross-backend rule (Rule 9) applies. |
+| B2 | Error bars on plots | `errorbar` / yerr | High | notes | **In progress (0.3.114):** vertical `errorbar(y,e)` / `(x,y,e)` / `(x,y,neg,pos)` with HTML/terminal/SVG/viewer. Horizontal / both and PDF polish optional. |
 | B3 | Blue on black | Fix unreadable theme contrast | High | notes | Viewer vs HTML vs terminal TBD |
 | B4 | Display the entire vector | Don't truncate (or opt-in full dump) | Medium–High | notes | |
 | B5 | `ans` should be the last result | `ans` bound to the last unassigned expression | Medium | notes | Verified: no `ans` binding exists in the evaluator. |
@@ -56,7 +56,7 @@
 | C6 | Conformal area weighting | EM / numerics method | Medium | notes | Niche; confirm the lesson and API |
 | C7 | `c2d(sys, dt)` / `d2c(sys, dt)` | Continuous ↔ discrete conversion (ZOH, Tustin) instead of hand-rolled `expm` at every use site | Medium–High | `dev/requests/c2d-d2c-discretization.md` | Verified: neither is registered; `expm` exists. Controls curriculum. |
 | C8 | `.rlab` unit-testing framework | Assertion builtins, `rustlab test` runner, TAP/JSON output | Medium–High | `dev/plans/rlab_unit_testing.md` | Plan approved, **no code written**; the named branch `feature/rlab-unit-testing` does not exist on origin. |
-| C9 | `poly(r)` | Polynomial coefficients from roots (inverse of `roots`) | Medium | `dev/requests/poly-from-roots.md` | Verified: not registered. Small. |
+| C9 | `poly(r)` | Polynomial coefficients from roots (inverse of `roots`) | Medium | `dev/requests/poly-from-roots.md` | Shipped in 0.3.112 (`poly(r)` / `poly(A)`). |
 | C10 | `lqr(A, B, Q, R)` raw-matrix overload | Accept `(A, B)` directly instead of only `ss()` structs | Medium | `dev/requests/lqr-raw-matrix-overload.md` | Small; `care` already does the math. |
 | C11 | Evaluator perf: stop cloning `Value` on hot paths | 3–5× on `arrayfun`-heavy scripts | Medium–High | `dev/plans/eval_perf_value_borrow.md` | Plan approved 2026-06-13. First slice shipped in 0.3.10 via perf flywheel iteration 01 (PR #77, `dev/plans/closed/perf_flywheel_iter01.md`): `S.field` borrows the struct; binary operators, indexing and transpose borrow their operands; user-function outputs are moved. Copy-on-write arrays shipped in 0.3.11 via iteration 02 (PR #79, `dev/plans/closed/perf_flywheel_iter02.md`): lambda captures, arguments and `parmap` tasks share the buffer. `parmap` B8 is still 1.7–1.8× serial; next is real-valued storage (`dev/plans/real_storage.md`). `../rustlab_llm` `make perf-check` is now the benchmark. |
 | C12 | `zeros(n)` returns 1×n instead of n×n | Last open Octave divergence | Medium | `dev/plans/octave_compat_divergences.md` (#5) | Done in 0.3.26. A single size is n×n; a row is `zeros(1, n)`. |

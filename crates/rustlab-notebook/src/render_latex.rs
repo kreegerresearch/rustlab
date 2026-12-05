@@ -1291,10 +1291,16 @@ fn emit_mermaid_latex(
             Ok(_) => {
                 // `[H]` (float package) keeps the figure with its heading.
                 // `[htbp]` floated the diagram above the section that
-                // introduced it.
+                // introduced it. Gantt charts are wide (long task labels);
+                // use the full line so PDF does not shrink fonts twice.
+                let width = if crate::mermaid::is_gantt(source) {
+                    "\\linewidth"
+                } else {
+                    "0.8\\linewidth"
+                };
                 body.push_str("\\begin{figure}[H]\n  \\centering\n  ");
                 body.push_str(&format!(
-                    "\\includegraphics[width=0.8\\linewidth]{{{href_prefix}/diagram-{diagram_idx}}}\n"
+                    "\\includegraphics[width={width}]{{{href_prefix}/diagram-{diagram_idx}}}\n"
                 ));
                 if let Some(cap) = caption {
                     body.push_str(&format!("  \\caption{{{}}}\n", escape_latex(cap)));
@@ -2403,6 +2409,8 @@ mod tests {
             color: SeriesColor::Blue,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
         let dir = std::env::temp_dir().join(format!("rl_cell_plot_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -2619,6 +2627,33 @@ mod tests {
         assert!(!tex.contains("\\includesvg"));
         assert!(tex.contains("\\end{figure}"));
         assert!(dir.join("diagram-1.svg").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(feature = "mermaid")]
+    #[test]
+    fn mermaid_gantt_uses_full_linewidth() {
+        let dir = mermaid_plot_dir("gantt-width");
+        let blocks = vec![Rendered::Mermaid {
+            source: "gantt\n  title T\n  dateFormat YYYY-MM-DD\n  section A\n  Task :a1, 2024-01-01, 5d\n"
+                .to_string(),
+            hidden: false,
+            details: None,
+            caption: None,
+        }];
+        let tex = render_latex(
+            "T",
+            &blocks,
+            &dir,
+            "plots/test",
+            light(),
+            &crate::render::LinkMode::single_file(),
+        );
+        assert!(
+            tex.contains("\\includegraphics[width=\\linewidth]{plots/test/diagram-1}"),
+            "{tex}"
+        );
+        assert!(!tex.contains("width=0.8\\linewidth"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2918,6 +2953,8 @@ A2
             color: SeriesColor::Blue,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
         let dir = std::env::temp_dir().join(format!("rl_grid_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

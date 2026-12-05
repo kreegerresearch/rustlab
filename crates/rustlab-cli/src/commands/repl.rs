@@ -282,6 +282,8 @@ pub const HELP: &[HelpEntry] = &[
         detail: "plot(v)  or  plot(v, \"title\")  — opens a ratatui terminal chart; press any key to close\n  plot(v, \"title\", \"color\")  — color: r, g, b, c, m, y, k, w\n  plot(x1, y1, x2, y2, ...)  — one series per (x, y) pair\n  plot(x, y, \"r--\")  or  plot(x1, y1, \"r--\", x2, y2, \"bo\")  — line spec after a pair\n    colour letter, style (- -- : -.), marker (o .). : and -. draw dashed.\n    A spec that is not a line spec, with more data after it, is an error.\n    A dangling x (plot(x1, y1, x2)) is an error. plot(y1, y2) is one pair.\n  plot(labels, y)  or  plot(labels, y, \"title\")  — categorical x-axis\n    labels is a string array, e.g. {\"Mon\",\"Tue\",\"Wed\"}; one label per y point.\n\nExample:\n  plot({\"Mon\",\"Tue\",\"Wed\",\"Thu\",\"Fri\"}, [12, 19, 14, 22, 18], \"Daily\")\n  plot(t, y1, \"r\", t, y2, \"b--\")" },
     HelpEntry { name: "stem",  brief: "Stem plot of a vector",
         detail: "stem(v)  or  stem(v, \"title\")  — discrete-sample stem chart" },
+    HelpEntry { name: "errorbar", brief: "Line plot with vertical error bars",
+        detail: "errorbar(y, e)              — y vs 0..n-1 with symmetric errors e\nerrorbar(x, y, e)           — explicit x, symmetric errors\nerrorbar(x, y, neg, pos)    — asymmetric lower/upper errors\n  Optional style/color args match plot() (\"r\", \"b--\", \"label\", name, …).\n  Whiskers use theme series colours (no hardcoded black/white).\n  Works with hold, subplot, legend, title, xlabel, ylabel.\n\nExample:\n  x = 1:5; y = [1, 2, 1.5, 3, 2.5]; e = 0.2 * ones(1, 5);\n  errorbar(x, y, e, \"r\", \"label\", \"mean±σ\");\n  title(\"Measurements\"); xlabel(\"trial\"); ylabel(\"value\");" },
     HelpEntry { name: "bar",       brief: "Bar chart in the terminal",
         detail: "bar(y)                — bars at positions 0,1,2,…\nbar(x, y)             — bars at explicit x positions\nbar(labels, y)        — categorical bars with string array labels\nbar(labels, y, title) — categorical bars with title\nbar(y, \"title\")        — with title\nbar(x, y, \"title\")     — explicit positions with title\nbar(M)                — grouped bar chart (each column = group)\nbar(x, M)             — grouped bars at explicit x positions\nbar(x, M, \"title\")    — grouped bars with title\n  Negative heights supported (bars extend below zero).\n\nExamples:\n  bar([10, 20, 30])\n  bar({'Jan','Feb','Mar'}, [10, 20, 30], 'Sales')" },
     HelpEntry { name: "scatter",   brief: "Scatter plot in the terminal",
@@ -440,6 +442,8 @@ pub const HELP: &[HelpEntry] = &[
         detail: "rank(M)  — number of singular values above max(m, n) * eps * σ_max\n  Same SVD as svd() and pinv(). A nonzero finite vector or scalar has rank 1;\n  only an exact zero has rank 0. Non-finite entries are an error." },
     HelpEntry { name: "roots", brief: "Roots of a polynomial",
         detail: "roots(p)  — roots of polynomial with coefficients p (descending power)\n  roots([1, -3, 2])  →  [2, 1]  (roots of x²-3x+2)\n  roots([1, 2, 10])  →  [-1+3j, -1-3j]" },
+    HelpEntry { name: "poly", brief: "Polynomial from roots or characteristic polynomial",
+        detail: "p = poly(r)  — monic coefficients (highest power first) of the polynomial\n               with roots r\np = poly(A)  — characteristic polynomial det(λI − A) of square matrix A\n  Empty input returns 1. Real roots or conjugate-closed sets yield a real\n  coefficient vector. Inverse of roots (up to ordering / roundoff).\n\nExample:\n  poly([2; 1])            % [1, -3, 2]  →  (x-2)(x-1)\n  poly([1+1j; 1-1j])      % [1, -2, 2]  (real coeffs)\n  poly([1, 2; 3, 4])      % [1, -5, -2]" },
     HelpEntry { name: "polyfit", brief: "Least-squares polynomial coefficients",
         detail: "p = polyfit(x, y, n)\n[p, S] = polyfit(x, y, n)\n[p, S, mu] = polyfit(x, y, n)\n  Coefficients of a degree-n polynomial, descending powers, fit by QR\n  least squares. One output is the unscaled fit.\n  S.R is the triangular factor, S.df = length(x) - (n+1), S.normr is\n  the residual norm. mu = [mean(x), std(x)] centers x and changes p.\n  polyval(p, x, S, mu) evaluates that centered fit.\n  A matrix y is one fit per column. A rank-deficient Vandermonde warns.\n\nExample:\n  p = polyfit(0:4, 4*(0:4).^2 + 3*(0:4) + 2, 2)   % [4, 3, 2]" },
     HelpEntry { name: "polyval", brief: "Evaluate a polynomial",
@@ -1596,7 +1600,7 @@ pub static CATEGORIES: &[CategoryRow] = &[
         toolbox: "linalg",
         subcategory: "Solvers",
         names: &[
-            "det", "inv", "pinv", "expm", "^", "linsolve", "mldivide", "mrdivide", "roots",
+            "det", "inv", "pinv", "expm", "^", "linsolve", "mldivide", "mrdivide", "roots", "poly",
             "fzero",
         ],
     },
@@ -1893,7 +1897,7 @@ pub static CATEGORIES: &[CategoryRow] = &[
     CategoryRow {
         toolbox: "plot",
         subcategory: "Line & scatter",
-        names: &["plot", "stem", "bar", "scatter", "hline", "yline", "plotdb"],
+        names: &["plot", "stem", "errorbar", "bar", "scatter", "hline", "yline", "plotdb"],
     },
     CategoryRow {
         toolbox: "plot",

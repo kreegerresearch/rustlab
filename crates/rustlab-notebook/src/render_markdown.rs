@@ -1570,6 +1570,8 @@ Trailing prose that must NOT be swallowed into a collapsed widget.
             color: SeriesColor::Blue,
             style: rustlab_plot::LineStyle::Solid,
             kind: rustlab_plot::PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
         let blocks = vec![Rendered::Code {
             source: "plot([0, 1])".to_string(),
