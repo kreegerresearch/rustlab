@@ -495,6 +495,20 @@ document.addEventListener('click', (e) => {
     width: 100%;
     height: 100%;
   }
+  /* Mermaid SVGs: on a normal desktop column, scale to fit so a typical
+     gantt (capped label gutter) is fully visible without scrolling. On
+     narrow viewports keep the intrinsic width so a deliberately wide
+     chart can scroll horizontally instead of shrinking fonts away. */
+  figure.mermaid {
+    margin: 1rem 0;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  figure.mermaid > svg {
+    display: block;
+    height: auto;
+    max-width: 100%;
+  }
   main > footer {
     color: var(--rl-footer-text, #81859c);
     font-size: 0.8rem;
@@ -707,6 +721,10 @@ document.addEventListener('click', (e) => {
   @media (max-width: 799px) {
     .rl-drive {
       grid-template-columns: minmax(0, 1fr);
+    }
+    /* Intrinsic gantt width + horizontal scroll on narrow viewports. */
+    figure.mermaid > svg {
+      max-width: none;
     }
   }
   /* ── Exercise / solution blocks ── */

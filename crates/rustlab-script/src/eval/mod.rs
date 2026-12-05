@@ -5596,6 +5596,7 @@ const IMPURE_BUILTINS: &[&str] = &[
     "contourf",
     "dbcont",
     "dbquit",
+    "errorbar",
     "fgetl",
     "figure",
     "figure_close",

@@ -3936,6 +3936,156 @@ end\n\
             assert!((c.im.abs() - 3.0).abs() < 1e-8);
         }
     }
+
+    // ── 1h: poly (inverse of roots / characteristic polynomial) ──────────────
+
+    fn get_real_coeffs(ev: &Evaluator, name: &str) -> Vec<f64> {
+        match ev.get(name).unwrap() {
+            Value::Scalar(n) => vec![*n],
+            Value::Vector(v) => {
+                assert!(
+                    v.iter().all(|z| z.im.abs() < 1e-10),
+                    "expected real coefficients, got {v:?}"
+                );
+                v.iter().map(|z| z.re).collect()
+            }
+            Value::Matrix(m) if m.nrows() == 1 || m.ncols() == 1 => {
+                assert!(
+                    m.iter().all(|z| z.im.abs() < 1e-10),
+                    "expected real coefficients, got {m:?}"
+                );
+                m.iter().map(|z| z.re).collect()
+            }
+            other => panic!("expected coefficient vector for '{name}', got {other:?}"),
+        }
+    }
+
+    fn assert_close_vec(got: &[f64], want: &[f64], tol: f64) {
+        assert_eq!(got.len(), want.len(), "len mismatch: {got:?} vs {want:?}");
+        for (a, b) in got.iter().zip(want) {
+            assert!(
+                (a - b).abs() < tol,
+                "coeff mismatch: {got:?} vs {want:?} (tol {tol})"
+            );
+        }
+    }
+
+    #[test]
+    fn poly_from_three_real_roots() {
+        // (x-1)(x-2)(x-3) = x³ − 6x² + 11x − 6
+        let ev = eval_str("p = poly([1, 2, 3])");
+        assert_close_vec(&get_real_coeffs(&ev, "p"), &[1.0, -6.0, 11.0, -6.0], 1e-12);
+    }
+
+    #[test]
+    fn poly_column_roots_quadratic() {
+        // Request / MATLAB: poly([2; 1]) → [1, -3, 2]
+        let ev = eval_str("p = poly([2; 1])");
+        assert_close_vec(&get_real_coeffs(&ev, "p"), &[1.0, -3.0, 2.0], 1e-12);
+    }
+
+    #[test]
+    fn poly_repeated_roots() {
+        let ev = eval_str("p = poly([1; 1])");
+        assert_close_vec(&get_real_coeffs(&ev, "p"), &[1.0, -2.0, 1.0], 1e-12);
+    }
+
+    #[test]
+    fn poly_conjugate_pair_is_real() {
+        // (x − (1+j))(x − (1−j)) = x² − 2x + 2
+        let ev = eval_str("p = poly([1+1j; 1-1j])");
+        let p = get_real_coeffs(&ev, "p");
+        assert_close_vec(&p, &[1.0, -2.0, 2.0], 1e-12);
+        // Result storage should be real (no residual imag in the Value).
+        match ev.get("p").unwrap() {
+            Value::Vector(v) => assert!(v.iter().all(|z| z.im == 0.0 || z.im.abs() < 1e-14)),
+            other => panic!("expected vector, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn poly_scalar() {
+        let ev = eval_str("p = poly(5)");
+        assert_close_vec(&get_real_coeffs(&ev, "p"), &[1.0, -5.0], 1e-15);
+    }
+
+    #[test]
+    fn poly_empty_returns_one() {
+        let ev = eval_str("p = poly([])");
+        assert_eq!(get_scalar(&ev, "p"), 1.0);
+    }
+
+    #[test]
+    fn poly_matrix_charpoly_matlab_example() {
+        // MATLAB doc: poly([1 2 3; 4 5 6; 7 8 0]) → [1, -6, -72, -27]
+        let ev = eval_str("p = poly([1, 2, 3; 4, 5, 6; 7, 8, 0])");
+        assert_close_vec(&get_real_coeffs(&ev, "p"), &[1.0, -6.0, -72.0, -27.0], 1e-8);
+    }
+
+    #[test]
+    fn poly_diag_matrix() {
+        // poly([1 0; 0 2]) = (λ-1)(λ-2) = [1, -3, 2]
+        let ev = eval_str("p = poly([1, 0; 0, 2])");
+        assert_close_vec(&get_real_coeffs(&ev, "p"), &[1.0, -3.0, 2.0], 1e-10);
+    }
+
+    #[test]
+    fn poly_nonsquare_errors() {
+        let src = "p = poly([1, 2; 3, 4; 5, 6])\n";
+        let tokens = lexer::tokenize(src).unwrap();
+        let stmts = parser::parse(tokens).unwrap();
+        let mut ev = Evaluator::new();
+        let err = ev.exec_stmt(&stmts[0]).unwrap_err().to_string();
+        assert!(
+            err.to_lowercase().contains("square") || err.contains("2×3") || err.contains("2x3"),
+            "expected non-square error, got {err}"
+        );
+    }
+
+    #[test]
+    fn poly_roots_round_trip() {
+        let ev = eval_str(
+            r#"
+r = [1, -2, 0.5];
+p = poly(r);
+r2 = roots(p);
+"#,
+        );
+        let mut got: Vec<f64> = get_complex_vector(&ev, "r2")
+            .iter()
+            .map(|z| {
+                assert!(z.im.abs() < 1e-8, "expected real root, got {z}");
+                z.re
+            })
+            .collect();
+        let mut want = vec![1.0, -2.0, 0.5];
+        got.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        want.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        assert_close_vec(&got, &want, 1e-8);
+    }
+
+    #[test]
+    fn poly_cayley_hamilton() {
+        // A² − 5A − 2I = 0 for A = [1 2; 3 4], since poly(A) = [1, -5, -2]
+        let ev = eval_str(
+            r#"
+A = [1, 2; 3, 4];
+p = poly(A);
+CH = A*A + p(2)*A + p(3)*eye(2);
+"#,
+        );
+        assert_close_vec(&get_real_coeffs(&ev, "p"), &[1.0, -5.0, -2.0], 1e-10);
+        let ch = match ev.get("CH").unwrap() {
+            Value::Matrix(m) => m.clone(),
+            other => panic!("expected matrix, got {other:?}"),
+        };
+        for z in ch.iter() {
+            assert!(
+                z.norm() < 1e-8,
+                "Cayley–Hamilton residual too large: {ch:?}"
+            );
+        }
+    }
 }
 
 // ── Phase 2: Transfer Function Type ──────────────────────────────────────────
@@ -13832,29 +13982,31 @@ mod tensor3_index_tests {
         }
     }
 
-    // ── READ: non-canonical slices A(i, :, :) and A(:, j, :) → Matrix ───────
+    // ── READ: non-canonical slices A(i, :, :) and A(:, j, :) keep singletons ─
 
     #[test]
-    fn read_row_slab_returns_matrix() {
+    fn read_row_slab_keeps_leading_singleton() {
         let src = build_encoded("A", 2, 3, 4);
-        let ev = run(&format!("{src}\nM = A(1, :, :)"));
-        // Fixing i=1, M[j,k] = 100 + 10*j + k where j,k 1-based; stored 0-based
-        assert_eq!(matrix_shape(&ev, "M"), (3, 4));
-        if let Value::Matrix(m) = ev.get("M").unwrap() {
-            assert_eq!(m[[0, 0]].re, 111.0);
-            assert_eq!(m[[2, 3]].re, 134.0);
+        let ev = run(&format!("{src}\nM = A(1, :, :); N = squeeze(M)"));
+        // MATLAB: 1×n×p; squeeze → n×p. M[1,j,k] = 100 + 10*j + k
+        assert_eq!(tensor3_shape(&ev, "M"), (1, 3, 4));
+        assert_eq!(matrix_shape(&ev, "N"), (3, 4));
+        if let Value::Tensor3(t) = ev.get("M").unwrap() {
+            assert_eq!(t[[0, 0, 0]].re, 111.0);
+            assert_eq!(t[[0, 2, 3]].re, 134.0);
         }
     }
 
     #[test]
-    fn read_col_slab_returns_matrix() {
+    fn read_col_slab_keeps_middle_singleton() {
         let src = build_encoded("A", 2, 3, 4);
-        let ev = run(&format!("{src}\nM = A(:, 2, :)"));
-        // Fixing j=2, M[i,k] = 100*i + 20 + k
-        assert_eq!(matrix_shape(&ev, "M"), (2, 4));
-        if let Value::Matrix(m) = ev.get("M").unwrap() {
-            assert_eq!(m[[0, 0]].re, 121.0);
-            assert_eq!(m[[1, 3]].re, 224.0);
+        let ev = run(&format!("{src}\nM = A(:, 2, :); N = squeeze(M)"));
+        // MATLAB: m×1×p; squeeze → m×p. M[i,1,k] = 100*i + 20 + k
+        assert_eq!(tensor3_shape(&ev, "M"), (2, 1, 4));
+        assert_eq!(matrix_shape(&ev, "N"), (2, 4));
+        if let Value::Tensor3(t) = ev.get("M").unwrap() {
+            assert_eq!(t[[0, 0, 0]].re, 121.0);
+            assert_eq!(t[[1, 0, 3]].re, 224.0);
         }
     }
 
@@ -13887,18 +14039,27 @@ mod tensor3_index_tests {
         assert_eq!(tensor3_shape(&ev, "B"), (2, 3, 2));
     }
 
-    // ── READ: vector result when two dimensions are singleton ───────────────
+    // ── READ: two leading singletons stay as 1×1×p (MATLAB) ────────────────
 
     #[test]
-    fn read_two_singletons_returns_vector() {
+    fn read_two_leading_singletons_keeps_tensor3() {
         let src = build_encoded("A", 2, 3, 4);
-        let ev = run(&format!("{src}\nv = A(1, 1, :)"));
-        if let Value::Vector(v) = ev.get("v").unwrap() {
-            assert_eq!(v.len(), 4);
-            assert_eq!(v[0].re, 111.0);
-            assert_eq!(v[3].re, 114.0);
+        let ev = run(&format!("{src}\nv = A(1, 1, :); w = squeeze(v)"));
+        assert_eq!(tensor3_shape(&ev, "v"), (1, 1, 4));
+        if let Value::Tensor3(t) = ev.get("v").unwrap() {
+            assert_eq!(t[[0, 0, 0]].re, 111.0);
+            assert_eq!(t[[0, 0, 3]].re, 114.0);
         } else {
-            panic!("A(1, 1, :) should return Vector");
+            panic!("A(1, 1, :) should return Tensor3(1,1,4)");
+        }
+        // squeeze drops both leading singletons → length-p vector
+        match ev.get("w").unwrap() {
+            Value::Vector(w) => {
+                assert_eq!(w.len(), 4);
+                assert_eq!(w[0].re, 111.0);
+                assert_eq!(w[3].re, 114.0);
+            }
+            other => panic!("squeeze(A(1,1,:)) should be Vector, got {}", other.type_name()),
         }
     }
 
@@ -17337,7 +17498,10 @@ mod sparameters_phase3_tests {
             vec!["series L (constant r)", "shunt C (constant g)"],
             "DisplayName / label must replace the default Γ legend entry"
         );
-        assert!(matches!(sp.series[0].color, rustlab_plot::SeriesColor::Cyan));
+        assert!(matches!(
+            sp.series[0].color,
+            rustlab_plot::SeriesColor::Cyan
+        ));
         assert!(matches!(
             sp.series[1].color,
             rustlab_plot::SeriesColor::Magenta

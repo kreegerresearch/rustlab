@@ -26,8 +26,8 @@ use rustlab_dsp::{
 };
 use rustlab_plot::{
     colormap_rgb, compute_histogram, db_clip, histogram_matrix, imagesc_terminal, plot_db,
-    plot_histogram, push_xy_bar, push_xy_line, push_xy_lines, push_xy_scatter, push_xy_stem,
-    render_figure_file, render_figure_terminal, render_heatmap_tui, render_image_tui,
+    plot_histogram, push_xy_bar, push_xy_errorbar, push_xy_line, push_xy_lines, push_xy_scatter,
+    push_xy_stem, render_figure_file, render_figure_terminal, render_heatmap_tui, render_image_tui,
     surf_terminal, sync_figure_outputs, HeatmapData, HeatmapKind, LineStyle, LiveFigure, LivePlot,
     SeriesColor, FIGURE,
 };
@@ -263,6 +263,7 @@ impl BuiltinRegistry {
         r.register("dbquit", builtin_line_io_unreachable);
         r.register("plot", builtin_plot);
         r.register("stem", builtin_stem);
+        r.register("errorbar", builtin_errorbar);
         r.register("plotdb", builtin_plotdb);
         r.register("savefig", builtin_savefig);
         r.register("frame", builtin_frame);
@@ -344,6 +345,7 @@ impl BuiltinRegistry {
         // Matrix analysis
         r.register("rank", builtin_rank);
         r.register("roots", builtin_roots);
+        r.register("poly", builtin_poly);
         r.register_nargout("polyfit", super::linsys::builtin_polyfit);
         r.register("polyval", super::linsys::builtin_polyval);
         r.register("interp1", super::interp1::builtin_interp1);
@@ -6475,6 +6477,8 @@ fn plot_multiple_pairs(args: &[Value]) -> Result<Option<()>, ScriptError> {
                 } else {
                     rustlab_plot::PlotKind::Line
                 },
+                y_err_neg: None,
+                y_err_pos: None,
             });
         }
     });
@@ -6718,6 +6722,8 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value, ScriptError> {
                         color: mag_color,
                         style: opts.style.clone(),
                         kind: rustlab_plot::PlotKind::Line,
+                        y_err_neg: None,
+                        y_err_pos: None,
                     });
                     sp.series.push(rustlab_plot::Series {
                         label: "real".to_string(),
@@ -6726,6 +6732,8 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value, ScriptError> {
                         color: SeriesColor::Green,
                         style: opts.style.clone(),
                         kind: rustlab_plot::PlotKind::Line,
+                        y_err_neg: None,
+                        y_err_pos: None,
                     });
                 });
                 finish_plot(render_figure_terminal())
@@ -6793,6 +6801,141 @@ fn builtin_stem(args: Vec<Value>) -> Result<Value, ScriptError> {
             )))
         }
     }
+    finish_plot(render_figure_terminal())?;
+    sync_figure_outputs();
+    Ok(Value::None)
+}
+
+/// Real vector samples for `errorbar` arguments (row- or column-shaped).
+fn errorbar_real_vec(name: &str, v: &Value) -> Result<Vec<f64>, ScriptError> {
+    match v {
+        Value::Vector(a) => Ok(a.iter().map(|c| c.re).collect()),
+        Value::Matrix(m) if m.nrows() == 1 || m.ncols() == 1 => {
+            Ok(m.iter().map(|c| c.re).collect())
+        }
+        Value::Scalar(n) => Ok(vec![*n]),
+        Value::Complex(z) => Ok(vec![z.re]),
+        other => Err(ScriptError::type_err(format!(
+            "errorbar: {name} must be a real vector, got {}",
+            other.type_name()
+        ))),
+    }
+}
+
+fn builtin_errorbar(args: Vec<Value>) -> Result<Value, ScriptError> {
+    if args.is_empty() {
+        return Err(ScriptError::arg_count("errorbar".to_string(), 2, 0));
+    }
+    let mut args = args;
+    flatten_column_matrix_args(&mut args);
+
+    // Leading numeric args are data; the rest are style / key-value / title
+    // (same split as MATLAB: a trailing string is style or title, not data).
+    let mut n_data = 0usize;
+    while n_data < args.len() {
+        match &args[n_data] {
+            Value::Vector(_) | Value::Matrix(_) | Value::Scalar(_) | Value::Complex(_) => {
+                n_data += 1;
+            }
+            _ => break,
+        }
+    }
+    if n_data < 2 {
+        return Err(ScriptError::type_err(
+            "errorbar: need at least y and e (or x, y, e)".to_string(),
+        ));
+    }
+    if n_data > 4 {
+        return Err(ScriptError::type_err(
+            "errorbar: too many data arguments (use errorbar(y,e), errorbar(x,y,e), or errorbar(x,y,neg,pos))"
+                .to_string(),
+        ));
+    }
+
+    // MATLAB LineSpec (`"r--"`, `"bo"`) may lead the trailing args — same
+    // grammar as `plot(x, y, LineSpec, Name, Value, ...)`.
+    let mut rem = &args[n_data..];
+    let mut line_color = None;
+    let mut line_style = None;
+    if let Some(Ok(s)) = rem.first().map(|v| v.to_str()) {
+        if let Some(spec) = parse_line_spec(&s) {
+            line_color = spec.color;
+            line_style = spec.style;
+            rem = &rem[1..];
+        }
+    }
+    let (mut opts, title) = parse_trailing_plot_args("errorbar", rem);
+    if opts.color.is_none() {
+        opts.color = line_color;
+    }
+    if let Some(ls) = line_style {
+        // LineSpec wins over the PlotOpts default Solid when no "style" key
+        // was set; named "style", value still overrides via parse_plot_opts.
+        if opts.style == LineStyle::Solid {
+            opts.style = ls;
+        }
+    }
+    let label = opts.label.as_deref().unwrap_or("").to_string();
+    let style = opts.style.clone();
+
+    let (x, y, neg, pos) = match n_data {
+        2 => {
+            let y = errorbar_real_vec("y", &args[0])?;
+            let e = errorbar_real_vec("e", &args[1])?;
+            if y.len() != e.len() {
+                return Err(ScriptError::type_err(format!(
+                    "errorbar: y length ({}) must match e length ({})",
+                    y.len(),
+                    e.len()
+                )));
+            }
+            let x: Vec<f64> = (0..y.len()).map(|i| i as f64).collect();
+            let e = e.iter().map(|v| v.abs()).collect::<Vec<_>>();
+            (x, y, e.clone(), e)
+        }
+        3 => {
+            let x = errorbar_real_vec("x", &args[0])?;
+            let y = errorbar_real_vec("y", &args[1])?;
+            let e = errorbar_real_vec("e", &args[2])?;
+            if x.len() != y.len() || y.len() != e.len() {
+                return Err(ScriptError::type_err(format!(
+                    "errorbar: x, y, and e lengths must match (got {}, {}, {})",
+                    x.len(),
+                    y.len(),
+                    e.len()
+                )));
+            }
+            let e = e.iter().map(|v| v.abs()).collect::<Vec<_>>();
+            (x, y, e.clone(), e)
+        }
+        4 => {
+            let x = errorbar_real_vec("x", &args[0])?;
+            let y = errorbar_real_vec("y", &args[1])?;
+            let neg = errorbar_real_vec("neg", &args[2])?;
+            let pos = errorbar_real_vec("pos", &args[3])?;
+            if x.len() != y.len() || y.len() != neg.len() || y.len() != pos.len() {
+                return Err(ScriptError::type_err(format!(
+                    "errorbar: x, y, neg, and pos lengths must match (got {}, {}, {}, {})",
+                    x.len(),
+                    y.len(),
+                    neg.len(),
+                    pos.len()
+                )));
+            }
+            let neg = neg.iter().map(|v| v.abs()).collect();
+            let pos = pos.iter().map(|v| v.abs()).collect();
+            (x, y, neg, pos)
+        }
+        _ => unreachable!(),
+    };
+
+    if y.is_empty() {
+        return Err(ScriptError::type_err(
+            "errorbar: empty data".to_string(),
+        ));
+    }
+
+    push_xy_errorbar(x, y, neg, pos, &label, &title, opts.color, style);
     finish_plot(render_figure_terminal())?;
     sync_figure_outputs();
     Ok(Value::None)
@@ -7032,6 +7175,8 @@ fn builtin_hline(args: Vec<Value>) -> Result<Value, ScriptError> {
                 color: c,
                 style: LineStyle::Dashed,
                 kind: rustlab_plot::PlotKind::Line,
+                y_err_neg: None,
+                y_err_pos: None,
             });
         }
     });
@@ -12021,6 +12166,117 @@ fn builtin_roots(args: Vec<Value>) -> Result<Value, ScriptError> {
     Ok(Value::Vector(Array1::from_vec(rs).into()))
 }
 
+/// Monic polynomial coefficients from roots (MATLAB `poly`).
+///
+/// Expands ∏(λ − rⱼ) by the MATLAB recursion
+/// `p(2:j+1) = p(2:j+1) − rⱼ·p(1:j)` with `p(1) = 1`. Highest power first.
+/// Empty root list → coefficient `1` (the constant monic polynomial).
+fn poly_coeffs_from_roots(roots: &[C64]) -> Vec<C64> {
+    let n = roots.len();
+    let mut p = vec![C64::new(0.0, 0.0); n + 1];
+    p[0] = C64::new(1.0, 0.0);
+    for (j, &zj) in roots.iter().enumerate() {
+        // p(2:j+1) -= zj * p(1:j)  — walk high→low so each update uses the
+        // already-written previous coefficient (MATLAB column indexing).
+        for k in (0..=j).rev() {
+            let pk = p[k];
+            p[k + 1] -= zj * pk;
+        }
+    }
+    p
+}
+
+/// Pack monic coefficients as a real vector when every imag part is negligible
+/// (MATLAB returns real coeffs for real roots and conjugate-closed sets).
+fn poly_pack_coeffs(coeffs: &[C64]) -> Value {
+    if coeffs.len() == 1 {
+        let z = coeffs[0];
+        if z.im.abs() <= 100.0 * f64::EPSILON * (1.0 + z.re.abs()) {
+            return Value::Scalar(z.re);
+        }
+        return Value::Complex(z);
+    }
+    let scale = coeffs.iter().map(|z| z.norm()).fold(1.0_f64, f64::max);
+    let tol = (coeffs.len() as f64) * 100.0 * f64::EPSILON * scale;
+    let real = coeffs.iter().all(|z| z.im.abs() <= tol);
+    if real {
+        Value::real_vector(Array1::from_iter(coeffs.iter().map(|z| z.re)))
+    } else {
+        Value::Vector(Array1::from_iter(coeffs.iter().copied()).into())
+    }
+}
+
+fn poly_reject_nonfinite(name: &str, z: C64) -> Result<(), ScriptError> {
+    if !z.re.is_finite() || !z.im.is_finite() {
+        return Err(ScriptError::type_err(format!(
+            "{name}: input must be finite (got Inf or NaN)"
+        )));
+    }
+    Ok(())
+}
+
+/// `poly(r)` — monic coefficients from roots; `poly(A)` — characteristic
+/// polynomial `det(λI − A)` via eigenvalues (MATLAB algorithm).
+fn builtin_poly(args: Vec<Value>) -> Result<Value, ScriptError> {
+    check_args("poly", &args, 1)?;
+    match &args[0] {
+        Value::Vector(v) => {
+            if v.is_empty() {
+                return Ok(Value::Scalar(1.0));
+            }
+            let roots: Vec<C64> = v.iter().copied().collect();
+            for &z in &roots {
+                poly_reject_nonfinite("poly", z)?;
+            }
+            Ok(poly_pack_coeffs(&poly_coeffs_from_roots(&roots)))
+        }
+        Value::Scalar(s) => {
+            let z = C64::new(*s, 0.0);
+            poly_reject_nonfinite("poly", z)?;
+            Ok(poly_pack_coeffs(&poly_coeffs_from_roots(&[z])))
+        }
+        Value::Complex(c) => {
+            poly_reject_nonfinite("poly", *c)?;
+            Ok(poly_pack_coeffs(&poly_coeffs_from_roots(&[*c])))
+        }
+        Value::Int { data, .. } => {
+            let z = C64::new(*data as f64, 0.0);
+            Ok(poly_pack_coeffs(&poly_coeffs_from_roots(&[z])))
+        }
+        Value::Matrix(m) => {
+            let (rows, cols) = (m.nrows(), m.ncols());
+            // Empty (0×0 / 0×n / n×0): constant monic polynomial 1.
+            if rows == 0 || cols == 0 {
+                return Ok(Value::Scalar(1.0));
+            }
+            // Row / column / 1×1: treat as a root vector (MATLAB `isvector`).
+            if rows == 1 || cols == 1 {
+                let roots: Vec<C64> = m.iter().copied().collect();
+                for &z in &roots {
+                    poly_reject_nonfinite("poly", z)?;
+                }
+                return Ok(poly_pack_coeffs(&poly_coeffs_from_roots(&roots)));
+            }
+            if rows != cols {
+                return Err(ScriptError::type_err(format!(
+                    "poly: matrix must be square (got {rows}×{cols})"
+                )));
+            }
+            for z in m.iter() {
+                poly_reject_nonfinite("poly", *z)?;
+            }
+            // MATLAB: z = eig(A); then the same product recursion.
+            let zs = rustlab_core::dense_eig::eigenvalues(m)
+                .map_err(|e| ScriptError::runtime(e.to_string()))?;
+            Ok(poly_pack_coeffs(&poly_coeffs_from_roots(&zs)))
+        }
+        other => Err(ScriptError::type_err(format!(
+            "poly: expected a vector of roots or a square matrix, got {}",
+            other.type_name()
+        ))),
+    }
+}
+
 fn builtin_iscell(args: Vec<Value>) -> Result<Value, ScriptError> {
     check_args("iscell", &args, 1)?;
     Ok(Value::Bool(matches!(args[0], Value::StringArray(_))))
@@ -13814,6 +14070,8 @@ fn builtin_bar(args: Vec<Value>) -> Result<Value, ScriptError> {
                 color,
                 style: LineStyle::Solid,
                 kind: rustlab_plot::PlotKind::Bar,
+                y_err_neg: None,
+                y_err_pos: None,
             });
         });
         finish_plot(render_figure_terminal())?;
@@ -13858,6 +14116,8 @@ fn builtin_bar(args: Vec<Value>) -> Result<Value, ScriptError> {
                     color,
                     style: LineStyle::Solid,
                     kind: rustlab_plot::PlotKind::Bar,
+                    y_err_neg: None,
+                    y_err_pos: None,
                 });
             }
         });

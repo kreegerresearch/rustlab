@@ -1,12 +1,11 @@
-//! Indexing and indexed assignment on `Tensor3`, with the result shape of
-//! every form pinned.
+//! Indexing and indexed assignment on `Tensor3`, with MATLAB result shapes.
 //!
-//! Three subscripts drop every singleton dimension: `T(i, :, :)` is an
-//! `n×p` matrix, where MATLAB returns `1×n×p` and needs `squeeze`. Two
-//! singletons give a 1-D row (`T(i, j, :)`, `T(i, :, k)`), except
-//! `T(:, j, k)`, which is an `m×1` column. One subscript is linear over the
-//! column-major order (`T(:)`), as in MATLAB. Two subscripts fold the
-//! trailing dimensions (`T(i, j)` with `j` in `1:n*p`), as in MATLAB.
+//! Three subscripts keep leading / middle singletons and drop only
+//! *trailing* singletons (MATLAB): `T(i, :, :)` is `1×n×p`, `T(:, j, :)` is
+//! `m×1×p`, `T(:, :, k)` is `m×n`. `squeeze(T(i, :, :))` is the `n×p`
+//! matrix. One subscript is linear over the column-major order (`T(:)`).
+//! Two subscripts fold the trailing dimensions (`T(i, j)` with `j` in
+//! `1:n*p`).
 
 use rustlab_script::eval::shared::Shared;
 use rustlab_script::{Evaluator, Value};
@@ -88,34 +87,34 @@ fn range(a: usize, b: usize) -> Vec<f64> {
 }
 
 #[test]
-fn first_axis_slice_is_n_by_p_matrix() {
+fn first_axis_slice_keeps_leading_singleton() {
     let mut want = Vec::new();
     for k in 1..=4 {
         for j in 1..=3 {
             want.push(t(2, j, k));
         }
     }
-    assert_eq!(read("T(2, :, :)"), Shape::Matrix(3, 4, want.clone()));
-    assert_eq!(read("T(end, :, :)"), Shape::Matrix(3, 4, want.clone()));
-    // A one-element range drops the dimension too (MATLAB keeps 1×n×p).
-    assert_eq!(read("T(2:2, :, :)"), Shape::Matrix(3, 4, want.clone()));
-    // squeeze passes a matrix through, so the MATLAB idiom gives the same.
+    assert_eq!(read("T(2, :, :)"), Shape::Tensor3(1, 3, 4, want.clone()));
+    assert_eq!(read("T(end, :, :)"), Shape::Tensor3(1, 3, 4, want.clone()));
+    // A one-element range keeps the leading singleton, as in MATLAB.
+    assert_eq!(read("T(2:2, :, :)"), Shape::Tensor3(1, 3, 4, want.clone()));
     assert_eq!(read("squeeze(T(2, :, :))"), Shape::Matrix(3, 4, want));
 }
 
 #[test]
-fn second_axis_slice_is_m_by_p_matrix() {
+fn second_axis_slice_keeps_middle_singleton() {
     let mut want = Vec::new();
     for k in 1..=4 {
         for i in 1..=2 {
             want.push(t(i, 2, k));
         }
     }
-    assert_eq!(read("T(:, 2, :)"), Shape::Matrix(2, 4, want));
+    assert_eq!(read("T(:, 2, :)"), Shape::Tensor3(2, 1, 4, want.clone()));
+    assert_eq!(read("squeeze(T(:, 2, :))"), Shape::Matrix(2, 4, want));
 }
 
 #[test]
-fn page_slice_is_m_by_n_matrix() {
+fn page_slice_drops_trailing_singleton() {
     assert_eq!(read("T(:, :, 3)"), Shape::Matrix(2, 3, range(13, 18)));
     assert_eq!(read("T(:, :, end)"), Shape::Matrix(2, 3, range(19, 24)));
 }
@@ -131,19 +130,25 @@ fn ranges_on_several_axes_stay_tensor3() {
 }
 
 #[test]
-fn two_singletons_give_a_row_except_the_column_fibre() {
+fn fibre_shapes_match_matlab_trailing_drop() {
+    // T(i, j, :) → 1×1×p (no trailing singleton to drop).
     assert_eq!(
         read("T(1, 2, :)"),
-        Shape::Vector(vec![3.0, 9.0, 15.0, 21.0])
+        Shape::Tensor3(1, 1, 4, vec![3.0, 9.0, 15.0, 21.0])
     );
-    assert_eq!(read("T(1, :, 3)"), Shape::Vector(vec![13.0, 15.0, 17.0]));
+    // T(i, :, k) → 1×n×1 → drop trailing → 1×n matrix.
+    assert_eq!(
+        read("T(1, :, 3)"),
+        Shape::Matrix(1, 3, vec![13.0, 15.0, 17.0])
+    );
     assert_eq!(
         read("T(1, :, end-1)"),
-        Shape::Vector(vec![13.0, 15.0, 17.0])
+        Shape::Matrix(1, 3, vec![13.0, 15.0, 17.0])
     );
+    // T(:, j, k) → m×1×1 → drop trailing → m×1 column.
     assert_eq!(read("T(:, 2, 3)"), Shape::Matrix(2, 1, vec![15.0, 16.0]));
     assert_eq!(read("T(:, end, 1)"), Shape::Matrix(2, 1, vec![5.0, 6.0]));
-    // squeeze of a row vector is that row (MATLAB's squeeze of 1×1×p is p×1).
+    // squeeze of 1×1×p drops both leading singletons → length-p vector.
     assert_eq!(
         read("squeeze(T(1, 2, :))"),
         Shape::Vector(vec![3.0, 9.0, 15.0, 21.0])

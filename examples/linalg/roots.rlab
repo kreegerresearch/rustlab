@@ -1,14 +1,27 @@
-# roots() — polynomial roots via companion matrix eigenvalues
-# Coefficients in descending power order
+# roots() / poly() — polynomial roots and coefficients
+# Coefficients in descending power order (highest first)
 
 # x^2 - 5x + 6 = (x-2)(x-3)
-r1 = roots([1, -5, 6])
-print(r1)   # [3; 2]
+r1 = roots([1, -5, 6]);
+print(r1);   # [3; 2]
 
 # s^2 + 2s + 10 — complex conjugate pair
-r2 = roots([1, 2, 10])
-print(r2)   # [-1+3j; -1-3j]
+r2 = roots([1, 2, 10]);
+print(r2);   # [-1+3j; -1-3j]
 
 # s^3 + 6s^2 + 11s + 6 = (s+1)(s+2)(s+3)
-r3 = roots([1, 6, 11, 6])
-print(r3)   # [-3; -2; -1]
+r3 = roots([1, 6, 11, 6]);
+print(r3);   # [-3; -2; -1]
+
+# poly is the inverse: coefficients from roots
+p1 = poly([2; 1]);
+print(p1);   # [1, -3, 2]  →  (x-2)(x-1)
+
+# Conjugate-closed roots stay real
+p2 = poly([1+1j; 1-1j]);
+print(p2);   # [1, -2, 2]
+
+# Characteristic polynomial of a square matrix
+A = [1, 2; 3, 4];
+pA = poly(A);
+print(pA);   # [1, -5, -2]  = det(λI − A)

@@ -193,7 +193,8 @@ pub enum Value {
     Vector(Shared<CVector>),
     Matrix(Shared<CMatrix>),
     /// Rank-3 complex tensor, shape `(m, n, p)` — rows × cols × pages.
-    /// 1-based indexing via `A(i, j, k)`; `A(:, :, k)` returns a `Matrix` (drops trailing singleton).
+    /// 1-based indexing via `A(i, j, k)`; trailing singletons drop as in MATLAB
+    /// (`A(:, :, k)` → Matrix, `A(i, :, :)` → `1×n×p` Tensor3).
     Tensor3(Shared<CTensor3>),
     Bool(bool),
     /// Logical array, row-major, one byte per element. A scalar logical is
@@ -1851,53 +1852,6 @@ impl Value {
         rustlab_core::SparseMat::new(rows.len(), cols.len(), entries)
     }
 
-    /// `S(r, cols)` or `S(rows, c)` as a dense 1-D vector of the selected
-    /// length, filled from the stored entries of that one row or column:
-    /// O(nnz + selection), never the whole matrix dense. One element is a
-    /// scalar.
-    fn sparse_line(sm: &rustlab_core::SparseMat, rows: &[usize], cols: &[usize]) -> Value {
-        if rows.len() == 1 && cols.len() == 1 {
-            return Self::from_c64(sm.get(rows[0], cols[0]));
-        }
-        let along_row = rows.len() == 1;
-        let (line, sel, n) = if along_row {
-            (rows[0], cols, sm.cols)
-        } else {
-            (cols[0], rows, sm.rows)
-        };
-        let mut out = Array1::<C64>::zeros(sel.len());
-        // Original index → output positions; a run needs no table.
-        let run = Self::run_of(sel);
-        let table: Vec<Vec<usize>> = if run.is_some() {
-            Vec::new()
-        } else {
-            let mut map = vec![Vec::new(); n];
-            for (pos, &i) in sel.iter().enumerate() {
-                map[i].push(pos);
-            }
-            map
-        };
-        for &(r, c, v) in &sm.entries {
-            let (fixed, i) = if along_row { (r, c) } else { (c, r) };
-            if fixed != line {
-                continue;
-            }
-            match run {
-                Some((s0, len)) => {
-                    if i >= s0 && i < s0 + len {
-                        out[i - s0] = v;
-                    }
-                }
-                None => {
-                    for &pos in &table[i] {
-                        out[pos] = v;
-                    }
-                }
-            }
-        }
-        Value::Vector(out.into())
-    }
-
     fn index_2d(&self, row_idx: Value, col_idx: Value) -> Result<Value, String> {
         if let Value::Tensor3(t) = self {
             let (m, n, p) = (t.shape()[0], t.shape()[1], t.shape()[2]);
@@ -1974,12 +1928,13 @@ impl Value {
                 // Same subscript resolution (and errors) as a dense matrix.
                 let rows = Self::resolve_index_dim(&row_idx, sm.rows)?;
                 let cols = Self::resolve_index_dim(&col_idx, sm.cols)?;
-                // An empty selection is an empty sparse matrix of the
-                // selected shape (`S(:, [])` is m×0), as in MATLAB. A single
-                // row or column (or one element) is otherwise the dense
-                // vector it was in 0.3.68; the caller makes a column `n×1`.
-                if !rows.is_empty() && !cols.is_empty() && (rows.len() == 1 || cols.len() == 1) {
-                    return Ok(Self::sparse_line(sm, &rows, &cols));
+                // A single element is a scalar (MATLAB). Every other
+                // selection — including a single row `S(k, :)`, a single
+                // column `S(:, k)`, empty `S(:, [])`, and multi-row /
+                // multi-column blocks — stays sparse, gathered from the
+                // stored entries in O(nnz + selected).
+                if rows.len() == 1 && cols.len() == 1 {
+                    return Ok(Self::from_c64(sm.get(rows[0], cols[0])));
                 }
                 Ok(Value::SparseMatrix(Self::sparse_submatrix(
                     sm, &rows, &cols,
@@ -2025,8 +1980,12 @@ impl Value {
     }
 
     /// 1-based indexing into a Tensor3: `A(i, j, k)`.
-    /// Trailing singleton dimensions are dropped so e.g. `A(:, :, k)` returns a `Matrix`.
-    /// A single-element extract returns `Scalar`/`Complex`.
+    ///
+    /// Matches MATLAB: keep leading / middle singletons, drop only
+    /// *trailing* singletons (while keeping at least two dimensions). So
+    /// `A(i, :, :)` is `1×n×p`, `A(:, j, :)` is `m×1×p`, `A(:, :, k)` is
+    /// `m×n`, `A(i, j, :)` is `1×1×p`, and `A(i, :, k)` is `1×n`. A single
+    /// element is still a scalar.
     fn index_3d(&self, i_idx: Value, j_idx: Value, k_idx: Value) -> Result<Value, String> {
         let t = match self {
             Value::Tensor3(t) => t,
@@ -2044,21 +2003,17 @@ impl Value {
         let pages = Self::resolve_index_dim(&k_idx, p)?;
         let (nr, nc, np) = (rows.len(), cols.len(), pages.len());
 
-        // Single-element extract
+        // Single-element extract (MATLAB returns a scalar, not 1×1×1).
         if nr == 1 && nc == 1 && np == 1 {
             return Ok(Self::from_c64(t[[rows[0], cols[0], pages[0]]]));
         }
 
-        // All-range extract: clone the whole tensor (or the sub-tensor)
+        // All-range extract: clone the whole tensor.
         if is_all(&i_idx) && is_all(&j_idx) && is_all(&k_idx) {
             return Ok(Value::Tensor3(t.clone()));
         }
 
-        // Determine result shape by dropping *trailing* singleton dimensions
-        // (Octave-style: A(:, :, k) → Matrix, A(:, j, :) → Matrix, A(i, :, :) → Matrix,
-        //  A(1, 1, :) → Vector (row×col collapse), A(:, :, :) → Tensor3 already handled).
-        // General rule: build a (nr × nc × np) buffer, then squeeze trailing singletons
-        // OR inner singletons to return the lowest-rank type that fits.
+        // Gather in (r, c, k) C-order — same layout Array3 expects.
         let mut data: Vec<C64> = Vec::with_capacity(nr * nc * np);
         for &r in &rows {
             for &c in &cols {
@@ -2068,54 +2023,23 @@ impl Value {
             }
         }
 
-        // Decide return shape.
-        // - 2 singleton dims → Vector along the non-singleton axis.
-        // - 1 singleton dim  → Matrix with the two non-singleton axes.
-        // - 0 singleton dims → Tensor3.
-        let singletons = [nr == 1, nc == 1, np == 1];
-        let singleton_count = singletons.iter().filter(|b| **b).count();
-        match singleton_count {
-            2 => {
-                // Single non-singleton axis → Vector
-                Ok(Value::Vector(Array1::from_vec(data).into()))
-            }
-            1 => {
-                // Two non-singleton axes → Matrix in their natural (earlier-first) order
-                if singletons[0] {
-                    // Drop i: Matrix (nc × np)
-                    Ok(Value::Matrix(
-                        Array2::from_shape_vec((nc, np), data)
-                            .map_err(|e| e.to_string())?
-                            .into(),
-                    ))
-                } else if singletons[1] {
-                    // Drop j: Matrix (nr × np)
-                    Ok(Value::Matrix(
-                        Array2::from_shape_vec((nr, np), data)
-                            .map_err(|e| e.to_string())?
-                            .into(),
-                    ))
-                } else {
-                    // Drop k: Matrix (nr × nc), but the walk order above is
-                    // (r major, c middle, k inner) — so for np=1 we already
-                    // collected in row-major (nr, nc) order.
-                    Ok(Value::Matrix(
-                        Array2::from_shape_vec((nr, nc), data)
-                            .map_err(|e| e.to_string())?
-                            .into(),
-                    ))
-                }
-            }
-            _ => {
-                // No singletons → Tensor3.
-                // The walk was (r outer, c middle, k inner), which is row-major (C order)
-                // for shape (nr, nc, np) — what Array3::from_shape_vec expects by default.
-                Ok(Value::Tensor3(
-                    ndarray::Array3::from_shape_vec((nr, nc, np), data)
-                        .map_err(|e| e.to_string())?
-                        .into(),
-                ))
-            }
+        // Drop trailing singletons while rank would stay ≥ 2 (MATLAB).
+        let mut shape = vec![nr, nc, np];
+        while shape.len() > 2 && shape.last() == Some(&1) {
+            shape.pop();
+        }
+        match shape.as_slice() {
+            [a, b, c] => Ok(Value::Tensor3(
+                ndarray::Array3::from_shape_vec((*a, *b, *c), data)
+                    .map_err(|e| e.to_string())?
+                    .into(),
+            )),
+            [a, b] => Ok(Value::Matrix(
+                Array2::from_shape_vec((*a, *b), data)
+                    .map_err(|e| e.to_string())?
+                    .into(),
+            )),
+            _ => unreachable!("index_3d keeps at least two dimensions"),
         }
     }
 

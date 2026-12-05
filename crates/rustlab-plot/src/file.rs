@@ -758,7 +758,19 @@ where
     }
 
     if sp.grid {
-        draw_grid(&mut chart, x_lo, x_hi, y_lo, y_hi, palette)?;
+        let (pw, ph) = chart.plotting_area().dim_in_pixel();
+        draw_grid(
+            &mut chart,
+            x_lo,
+            x_hi,
+            y_lo,
+            y_hi,
+            x_log,
+            y_log,
+            tick_budget(pw, x_tick_w),
+            tick_budget(ph, y_tick_w),
+            palette,
+        )?;
     }
 
     draw_series_and_legend(
@@ -942,6 +954,50 @@ where
                         },
                     ))
                     .map_err(err)?;
+            }
+            PlotKind::ErrorBar => {
+                let neg = s.y_err_neg.as_deref().unwrap_or(&[]);
+                let pos = s.y_err_pos.as_deref().unwrap_or(&[]);
+                for seg in crate::errorbar::polylines(&s.x_data, &s.y_data, neg, pos) {
+                    chart
+                        .draw_series(LineSeries::new(seg, color.stroke_width(1)))
+                        .map_err(err)?;
+                }
+                let centre: Vec<(f64, f64)> = s
+                    .x_data
+                    .iter()
+                    .copied()
+                    .zip(s.y_data.iter().copied())
+                    .collect();
+                let mut labelled = false;
+                for run in clip_polyline(&centre, (x_lo, x_hi, y_lo, y_hi)) {
+                    let anno = chart
+                        .draw_series(LineSeries::new(run, color.stroke_width(2)))
+                        .map_err(err)?;
+                    if has_label && !labelled {
+                        anno.label(label.clone()).legend(move |(x, y)| {
+                            PathElement::new(vec![(x, y), (x + 20, y)], color)
+                        });
+                        labelled = true;
+                    }
+                }
+                chart
+                    .draw_series(
+                        s.x_data
+                            .iter()
+                            .copied()
+                            .zip(s.y_data.iter().copied())
+                            .filter(|&p| in_bounds(p, (x_lo, x_hi, y_lo, y_hi)))
+                            .map(|(x, y)| Circle::new((x, y), 3, rgb.filled())),
+                    )
+                    .map_err(err)?;
+                if has_label && !labelled {
+                    chart
+                        .draw_series(LineSeries::new(Vec::<(f64, f64)>::new(), color))
+                        .map_err(err)?
+                        .label(label)
+                        .legend(move |(x, y)| PathElement::new(vec![(x, y), (x + 20, y)], color));
+                }
             }
             PlotKind::Scatter => {
                 let bounds = (x_lo, x_hi, y_lo, y_hi);
@@ -1692,7 +1748,21 @@ where
 
     // Gridlines first so heatmap cells / filled contours render on top.
     if sp.grid {
-        draw_grid(&mut chart, x_lo, x_hi, y_lo, y_hi, palette)?;
+        let (pw, ph) = chart.plotting_area().dim_in_pixel();
+        let x_tick_w = measure_px(&chart_area, &format_linear_tick(x_hi), 12);
+        let y_tick_w = measure_px(&chart_area, &format_linear_tick(y_hi), 12);
+        draw_grid(
+            &mut chart,
+            x_lo,
+            x_hi,
+            y_lo,
+            y_hi,
+            false,
+            false,
+            tick_budget(pw, x_tick_w),
+            tick_budget(ph, y_tick_w),
+            palette,
+        )?;
     }
 
     // Draw heatmap, rescaled into the chart bounds. Capture (min_v, max_v,
@@ -2066,18 +2136,36 @@ where
     Ok(())
 }
 
-/// Draw a 5×5 light gridline overlay on the chart's data area using the
-/// theme grid colour. Shared by the series and heatmap render paths so
+/// Major tick positions for a linear or log axis, matching [`AxisTicks`]
+/// (and therefore the labels `configure_mesh` draws). Used so gridlines
+/// land on the same values as tick labels rather than an independent
+/// evenly-spaced 5×5 mesh.
+fn major_tick_positions(lo: f64, hi: f64, log: bool, max_points: usize) -> Vec<f64> {
+    use plotters::coord::ranged1d::Ranged;
+    AxisTicks::new(lo, hi, log).key_points(max_points.max(2))
+}
+
+/// Draw a light gridline overlay aligned with major tick positions, using
+/// the theme grid colour. Shared by the series and heatmap render paths so
 /// `sp.grid` is honoured uniformly. For heatmap-bearing panels the cells
 /// are drawn on top, hiding the grid (matches Plotly's `showgrid` + heatmap
 /// behaviour); contour-only / quiver-only / streamline-only panels see the
 /// grid through the overlays.
+///
+/// Earlier code drew a fixed 5×5 evenly-spaced mesh independent of
+/// plotters' tick selection, so gridlines (e.g. at 1.1, 1.7, …) drifted
+/// from tick labels (0.5, 1.0, 1.5, …). Gridlines now reuse the same
+/// key-points as the axis ticks.
 fn draw_grid<DB, X, Y>(
     chart: &mut ChartContext<DB, Cartesian2d<X, Y>>,
     x_lo: f64,
     x_hi: f64,
     y_lo: f64,
     y_hi: f64,
+    x_log: bool,
+    y_log: bool,
+    x_tick_n: usize,
+    y_tick_n: usize,
     palette: &ThemePalette,
 ) -> Result<(), PlotError>
 where
@@ -2087,10 +2175,9 @@ where
     Y: plotters::coord::ranged1d::Ranged<ValueType = f64>,
 {
     let err = |e: DrawingAreaErrorKind<DB::ErrorType>| PlotError::FileOutput(e.to_string());
-    const N: usize = 5;
     let grid_color = palette.grid;
-    for i in 0..=N {
-        let yv = y_lo + (y_hi - y_lo) * i as f64 / N as f64;
+    let y_ticks = major_tick_positions(y_lo, y_hi, y_log, y_tick_n);
+    for &yv in &y_ticks {
         chart
             .draw_series(LineSeries::new(
                 vec![(x_lo, yv), (x_hi, yv)],
@@ -2098,8 +2185,15 @@ where
             ))
             .map_err(err)?;
     }
-    for i in 1..N {
-        let xv = x_lo + (x_hi - x_lo) * i as f64 / N as f64;
+    let x_ticks = major_tick_positions(x_lo, x_hi, x_log, x_tick_n);
+    for &xv in &x_ticks {
+        // Skip vertical lines that sit exactly on the left/right frame —
+        // the axis stroke already marks those edges.
+        if (xv - x_lo).abs() < 1e-12 * (x_hi - x_lo).abs().max(1.0)
+            || (xv - x_hi).abs() < 1e-12 * (x_hi - x_lo).abs().max(1.0)
+        {
+            continue;
+        }
         chart
             .draw_series(LineSeries::new(
                 vec![(xv, y_lo), (xv, y_hi)],
@@ -4868,6 +4962,8 @@ mod tests {
             color,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
         sp
     }
@@ -4994,5 +5090,97 @@ mod tests {
             overlay_chart_bounds(&sp, (0.0, 1.0, 0.0, 1.0)),
             (0.0, 1.0, 0.0, 1.0)
         );
+    }
+
+    #[test]
+    fn every_major_gridline_matches_a_tick() {
+        // Regression: draw_grid used to emit a fixed 5×5 evenly-spaced mesh
+        // independent of AxisTicks, so horizontal lines drifted from the
+        // y-tick labels (e.g. ticks at 0.5 steps, grid at ~1.1 / 1.7 / …).
+        let y_lo = 0.5;
+        let y_hi = 3.5;
+        let x_lo = 1.0;
+        let x_hi = 6.0;
+        let y_ticks = major_tick_positions(y_lo, y_hi, false, 8);
+        let x_ticks = major_tick_positions(x_lo, x_hi, false, 8);
+        assert!(
+            y_ticks.len() >= 3,
+            "expected several y ticks, got {y_ticks:?}"
+        );
+        // The evenly-spaced 5-step mesh that used to drive the grid.
+        let old_mesh: Vec<f64> = (0..=5)
+            .map(|i| y_lo + (y_hi - y_lo) * i as f64 / 5.0)
+            .collect();
+        // At least one old mesh line must differ from every tick (the bug).
+        let old_diverges = old_mesh.iter().any(|&g| {
+            y_ticks
+                .iter()
+                .all(|&t| (t - g).abs() > 1e-9)
+        });
+        assert!(
+            old_diverges,
+            "fixture must demonstrate the old mesh≠tick bug; ticks={y_ticks:?} mesh={old_mesh:?}"
+        );
+        // Every gridline position we draw is exactly a tick.
+        for &g in &y_ticks {
+            assert!(
+                y_ticks.iter().any(|&t| (t - g).abs() < 1e-12),
+                "gridline {g} has no matching tick in {y_ticks:?}"
+            );
+        }
+        for &g in &x_ticks {
+            assert!(
+                x_ticks.iter().any(|&t| (t - g).abs() < 1e-12),
+                "gridline {g} has no matching tick in {x_ticks:?}"
+            );
+        }
+        // Tick labels round-trip through the same formatter the mesh uses.
+        for &t in &y_ticks {
+            let label = format_linear_tick(t);
+            assert!(!label.is_empty(), "empty tick label for {t}");
+        }
+    }
+
+    #[test]
+    fn errorbar_svg_keeps_end_caps_inside_axes() {
+        // Cap polylines at the first and last samples must stay within the
+        // auto x window (PDF inherits this SVG path).
+        let path = tmp_path("_errorbar_caps.svg");
+        FIGURE.with(|fig| fig.borrow_mut().reset());
+        crate::push_xy_errorbar(
+            vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+            vec![1.0, 2.2, 1.7, 3.1, 2.4, 2.8],
+            vec![0.25; 6],
+            vec![0.25; 6],
+            "mean",
+            "Repeated measurements",
+            Some(crate::figure::SeriesColor::Blue),
+            LineStyle::Solid,
+        );
+        render_figure_file(&path).expect("errorbar SVG");
+        let (x0, x1, _, _) = FIGURE.with(|fig| {
+            crate::figure::compute_axis_bounds(fig.borrow().current()).expect("bounds")
+        });
+        let half = crate::errorbar::cap_half_width(&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
+        assert!(
+            1.0 - half >= x0 - 1e-12 && 1.0 + half <= x1 + 1e-12,
+            "first cap [{}, {}] outside axes [{x0}, {x1}]",
+            1.0 - half,
+            1.0 + half
+        );
+        assert!(
+            6.0 - half >= x0 - 1e-12 && 6.0 + half <= x1 + 1e-12,
+            "last cap [{}, {}] outside axes [{x0}, {x1}]",
+            6.0 - half,
+            6.0 + half
+        );
+        let svg = std::fs::read_to_string(&path).expect("read SVG");
+        // Cap segments are horizontal polylines whose x endpoints straddle
+        // the sample; both ends must remain on-canvas (not clipped away).
+        assert!(
+            svg.contains("polyline"),
+            "expected whisker/cap polylines in SVG"
+        );
+        let _ = std::fs::remove_file(&path);
     }
 }

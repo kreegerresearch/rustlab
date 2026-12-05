@@ -85,6 +85,8 @@ fn fixture() -> Vec<Rendered> {
         color: SeriesColor::Blue,
         style: LineStyle::Solid,
         kind: PlotKind::Line,
+        y_err_neg: None,
+        y_err_pos: None,
     });
     let prose = "\
 # Sample
