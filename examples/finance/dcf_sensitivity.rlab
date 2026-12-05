@@ -1,0 +1,29 @@
+# DCF sensitivity: enterprise value vs WACC and terminal growth
+#
+# Demonstrates: meshgrid, vectorized EV grid, heatmap
+
+g = [1.08, 1.07, 1.06, 1.05, 1.04, 1.04, 1.03, 1.03];
+fcf = 0.22 * 100.0 * cumprod(g);
+n = length(fcf);
+
+rates = [0.07, 0.08, 0.09, 0.10, 0.11, 0.12];
+gterms = [0.015, 0.020, 0.025, 0.030, 0.035];
+[R, G] = meshgrid(rates, gterms);
+
+# PV of the explicit FCF path (Excel npv) for each discount rate
+pv_fcf = npv(rates, fcf);                 # 1 × nrates
+pv_grid = repmat(pv_fcf, length(gterms), 1);
+
+# Gordon terminal at each (r, g); all rates here exceed max g
+term = fcf(end) * (1 + G) ./ (R - G);
+EV = pv_grid + term ./ ((1 + R) .^ n);
+
+base = npv(0.09, fcf, fcf(end) * 1.025 / (0.09 - 0.025));
+disp(sprintf("EV grid %dx%d; base (9%%, 2.5%%) = %.1f", ...
+    size(EV, 1), size(EV, 2), base))
+
+clf
+heatmap({"7%", "8%", "9%", "10%", "11%", "12%"}, ...
+        {"1.5%", "2%", "2.5%", "3%", "3.5%"}, ...
+        EV, "EV ($M) vs WACC (x) and g (y)", "viridis")
+savefig("dcf_sensitivity.svg")

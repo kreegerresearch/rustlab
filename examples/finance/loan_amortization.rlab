@@ -1,0 +1,42 @@
+# Loan amortization schedule (no pmt builtin — closed-form payment)
+#
+# Demonstrates: vectorized principal / interest split, remaining balance
+
+P = 250000.0;          # principal
+annual = 0.065;        # 6.5% APR
+n = 360;               # 30-year monthly
+r = annual / 12;
+
+# Standard annuity payment (rustlab has no pmt)
+pmt = P * r * (1 + r)^n / ((1 + r)^n - 1);
+disp(sprintf("Monthly payment = %.2f", pmt))
+
+# Balance entering period m (after m-1 payments), then interest / principal
+m = 1:n;
+bal_start = P * ((1 + r)^n - (1 + r).^(m - 1)) / ((1 + r)^n - 1);
+interest = bal_start * r;
+principal = pmt - interest;
+bal_end = bal_start - principal;
+
+# Spot-check: principal + interest = payment; final balance ≈ 0
+if max(abs(principal + interest - pmt)) > 1e-8
+    error("principal + interest != payment");
+end
+if abs(bal_end(end)) > 1e-6
+    error("final balance not near zero");
+end
+
+disp(sprintf("Total interest = %.2f", sum(interest)))
+disp(sprintf("Month 1 interest / principal = %.2f / %.2f", interest(1), principal(1)))
+disp(sprintf("Month n interest / principal = %.2f / %.2f", interest(end), principal(end)))
+
+clf
+hold on
+plot(m, interest, "r-")
+plot(m, principal, "b-")
+hold off
+title("Amortization: interest vs principal")
+xlabel("Month")
+ylabel("Amount ($)")
+grid on
+savefig("loan_amortization.svg")

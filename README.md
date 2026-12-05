@@ -803,6 +803,12 @@ The `examples/` directory contains annotated scripts demonstrating common workfl
 | `examples/language/logical_arrays.rlab` | Logical arrays: comparisons, `logical` / `islogical`, masks, `find`, `and` / `or` / `xor` |
 | `examples/math/trig_special.rlab` | Trig, hyperbolic, Laguerre, and Legendre functions |
 | `examples/stats/stats.rlab` | Statistics: mean, median, std, histogram, trapz |
+| `examples/finance/compound_growth.rlab` | Compound growth path and CAGR via `cumprod` |
+| `examples/finance/loan_amortization.rlab` | Monthly loan schedule (closed-form payment; principal/interest split) |
+| `examples/finance/project_npv_irr.rlab` | Project NPV / IRR with NPV-vs-rate curve marked at IRR |
+| `examples/finance/dcf_valuation.rlab` | Simple DCF: `cumprod` revenue, FCF, Gordon terminal, `npv` EV |
+| `examples/finance/dcf_sensitivity.rlab` | EV heatmap vs WACC and terminal growth |
+| `examples/notebooks/dcf.md` | Notebook tour of the same DCF workflow |
 | `examples/linalg/matrix_ops.rlab` | Linear algebra: inv, det, eig, svd, linsolve, kron, expm |
 | `examples/math/random.rlab` | Random number generation: rand, randn, randi |
 | `examples/language/functions.rlab` | User-defined functions, structs, multi-output `[a, b] = ...` form |

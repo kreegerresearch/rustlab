@@ -1,0 +1,33 @@
+# Compound growth and CAGR
+#
+# Demonstrates: cumprod, prod identity, CAGR from start/end values
+
+years = 1:10;
+g = 1.06 * ones(1, 10);          # constant 6% annual growth factor
+rev0 = 100.0;
+revenue = rev0 * cumprod(g);
+
+# CAGR from the endpoints (should recover 6%)
+cagr = (revenue(end) / rev0) ^ (1 / length(years)) - 1;
+disp(sprintf("CAGR = %.4f %%", cagr * 100))
+if abs(cagr - 0.06) > 1e-12
+    error("CAGR did not recover the constant growth rate");
+end
+
+# Varying growth path — cumprod still compounds without a loop
+g_var = [1.10, 1.08, 1.07, 1.06, 1.05, 1.05, 1.04, 1.04, 1.03, 1.03];
+path = rev0 * cumprod(g_var);
+if abs(path(end) - rev0 * prod(g_var)) > 1e-12
+    error("cumprod(end) != prod");
+end
+
+clf
+hold on
+plot(years, revenue, "b-o")
+plot(years, path, "r-s")
+hold off
+title("Compounded revenue")
+xlabel("Year")
+ylabel("Revenue ($M)")
+grid on
+savefig("compound_growth.svg")

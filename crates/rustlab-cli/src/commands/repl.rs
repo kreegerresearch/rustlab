@@ -97,6 +97,12 @@ pub const HELP: &[HelpEntry] = &[
         detail: "sum(v)         — sum of a vector or 1-D matrix → scalar\nsum(M)         — column sums → 1×N row matrix (octave default)\nsum(M, 1)      — explicit dim-1 (column-wise)\nsum(M, 2)      — dim-2 (row-wise) → N×1 column\nsum(sum(M))    — total of all elements (matlab idiom)\n\n  Returns complex if any imaginary part is non-negligible." },
     HelpEntry { name: "cumsum", brief: "Cumulative sum",
         detail: "cumsum(v)      — running total of a vector or 1-D matrix → same shape\ncumsum(M)      — per-column running totals → same shape as M\ncumsum(M, 1)   — explicit dim-1\ncumsum(M, 2)   — dim-2 (row-wise running totals)" },
+    HelpEntry { name: "cumprod", brief: "Cumulative product",
+        detail: "cumprod(v)              — running product → same shape as v\ncumprod(M)              — per-column running products (default dim 1)\ncumprod(M, 2)           — along rows\ncumprod(..., \"reverse\") — accumulate from end to start (MATLAB)\n\n  Same shape / dim rules as cumsum. Complex OK; empty keeps size.\n  Identity: cumprod(x)(end) == prod(x).\n\n  cumprod([1, 2, 3, 4])              → [1, 2, 6, 24]\n  cumprod([1, 2, 3, 4], \"reverse\")  → [24, 24, 12, 4]" },
+    HelpEntry { name: "npv", brief: "Net present value (Excel end-of-period)",
+        detail: "npv(rate, cf)             — Σ cf(t)/(1+rate)^t with cf(1) at t=1\nnpv(rate, cf, terminal)   — also discount terminal at t=numel(cf)\nnpv(rates, cf)            — one NPV per rate (vectorized)\n\n  Excel / numpy-financial convention (NOT MATLAB pvvar, which puts\n  CashFlow(1) at t=0). Errors for rate <= -1 or empty cf.\n\n  npv(0.1, [-100, 39, 59, 55, 20])  → ≈ 35.634\n  npv(0.08, [10, 20, 30], 100)     → CF + terminal at t=3" },
+    HelpEntry { name: "irr", brief: "Internal rate of return (MATLAB Finance)",
+        detail: "r = irr(cf)           — primary IRR; cf(1) is at t=0\n[r, all] = irr(cf)    — also every real root with r > -1\n\n  Matches MATLAB Financial Toolbox selection: minimum strictly\n  positive rate, else maximum non-positive. Errors when cash flows\n  never change sign (MATLAB returns NaN). Complex roots omitted\n  from `all`.\n\n  irr([-100000, 10000, 20000, 30000, 40000, 50000])  → ≈ 0.1201\n  [r, all] = irr([-1000, 6000, -10900, 5800])        → r=1" },
     HelpEntry { name: "argmin", brief: "1-based position of the minimum",
         detail: "argmin(v)      — 1-based index of the min in a vector or 1-D matrix → scalar\nargmin(M)      — per-column argmin → 1×N row matrix\nargmin(M, 2)   — per-row argmin → N×1 column\n\n  Comparison key matches `min`: real value for purely-real input,\n  magnitude |z| for complex input (diverges from MATLAB on equal\n  magnitudes — first-occurrence wins). NaN entries are skipped;\n  all-NaN input errors. Always agrees with the index from\n  [m, i] = min(...)." },
     HelpEntry { name: "argmax", brief: "1-based position of the maximum",
@@ -1374,12 +1380,13 @@ pub(crate) fn run_script_source(src: &str, ev: &mut Evaluator) -> bool {
 /// header with no subheader.
 ///
 /// Toolbox display order is the order rows first appear in this table. The
-/// 12 top-level toolboxes are:
+/// 13 top-level toolboxes are:
 ///
 /// - language — scripting language, REPL, I/O primitives, filesystem
 /// - math — elementary, trig, special functions, activations
 /// - linalg — dense matrix construction, ops, decompositions, tensor3
 /// - stats — aggregates, sort, histograms, logical reductions
+/// - finance — compounding, NPV, IRR
 /// - sparse — sparse construction, solvers, stencils
 /// - dsp — FIR/IIR design, convolution, fixed-point, streaming
 /// - spectral — FFT, periodogram, STFT, CWT, streaming
@@ -1625,8 +1632,8 @@ pub static CATEGORIES: &[CategoryRow] = &[
         toolbox: "stats",
         subcategory: "Aggregates",
         names: &[
-            "min", "max", "sum", "prod", "cumsum", "mean", "median", "std", "var", "trapz",
-            "cumtrapz", "diff",
+            "min", "max", "sum", "prod", "cumsum", "mean", "median", "std", "var",
+            "trapz", "cumtrapz", "diff",
         ],
     },
     CategoryRow {
@@ -1643,6 +1650,12 @@ pub static CATEGORIES: &[CategoryRow] = &[
         toolbox: "stats",
         subcategory: "Histograms",
         names: &["hist", "histogram"],
+    },
+    // ── finance ──────────────────────────────────────────────────────────
+    CategoryRow {
+        toolbox: "finance",
+        subcategory: "Growth and cash flow",
+        names: &["cumprod", "npv", "irr"],
     },
     // ── sparse ───────────────────────────────────────────────────────────
     CategoryRow {
@@ -1995,8 +2008,8 @@ pub static CATEGORIES: &[CategoryRow] = &[
 /// `print_help_list` and the `rustlab docs` listing, and the order of
 /// toolboxes in `print_help_detail` when the topic matches a toolbox name.
 pub static TOOLBOXES: &[&str] = &[
-    "language", "math", "linalg", "stats", "sparse", "dsp", "spectral", "controls", "rf", "pde",
-    "plot", "audio",
+    "language", "math", "linalg", "stats", "finance", "sparse", "dsp", "spectral", "controls",
+    "rf", "pde", "plot", "audio",
 ];
 
 /// Return the toolbox name that owns `entry_name`, or `"uncategorized"` if
