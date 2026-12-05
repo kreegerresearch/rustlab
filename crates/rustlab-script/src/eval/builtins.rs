@@ -6848,7 +6848,29 @@ fn builtin_errorbar(args: Vec<Value>) -> Result<Value, ScriptError> {
         ));
     }
 
-    let (opts, title) = parse_trailing_plot_args("errorbar", &args[n_data..]);
+    // MATLAB LineSpec (`"r--"`, `"bo"`) may lead the trailing args — same
+    // grammar as `plot(x, y, LineSpec, Name, Value, ...)`.
+    let mut rem = &args[n_data..];
+    let mut line_color = None;
+    let mut line_style = None;
+    if let Some(Ok(s)) = rem.first().map(|v| v.to_str()) {
+        if let Some(spec) = parse_line_spec(&s) {
+            line_color = spec.color;
+            line_style = spec.style;
+            rem = &rem[1..];
+        }
+    }
+    let (mut opts, title) = parse_trailing_plot_args("errorbar", rem);
+    if opts.color.is_none() {
+        opts.color = line_color;
+    }
+    if let Some(ls) = line_style {
+        // LineSpec wins over the PlotOpts default Solid when no "style" key
+        // was set; named "style", value still overrides via parse_plot_opts.
+        if opts.style == LineStyle::Solid {
+            opts.style = ls;
+        }
+    }
     let label = opts.label.as_deref().unwrap_or("").to_string();
     let style = opts.style.clone();
 

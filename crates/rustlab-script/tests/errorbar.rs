@@ -135,4 +135,12 @@ fn errorbar_style_color_like_plot() {
         assert_eq!(s.color, rustlab_plot::SeriesColor::Red);
         assert_eq!(s.kind, PlotKind::ErrorBar);
     });
+    run(r#"errorbar([1, 2], [3, 4], [0.1, 0.1], "b--", "label", "eb");"#);
+    FIGURE.with(|fig| {
+        let fig = fig.borrow();
+        let s = &fig.current().series[0];
+        assert_eq!(s.color, rustlab_plot::SeriesColor::Blue);
+        assert_eq!(s.style, rustlab_plot::LineStyle::Dashed);
+        assert_eq!(s.label, "eb");
+    });
 }
