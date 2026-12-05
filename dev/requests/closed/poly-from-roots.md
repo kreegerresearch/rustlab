@@ -1,5 +1,8 @@
 # Feature Request: `poly(r)` — polynomial coefficients from roots
 
+> **Shipped in 0.3.112** — `poly(r)` / `poly(A)`, empty → `1`, real coeffs for
+> conjugate-closed roots, charpoly via eigenvalues. See CHANGELOG.
+
 ## Problem
 
 `roots(p)` exists (find roots from coefficient vector). The inverse `poly(r)` (build coefficient vector from a list of roots) does not. This is the standard MATLAB / Octave pair; current rustlab has only the forward direction.

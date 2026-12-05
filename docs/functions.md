@@ -2203,6 +2203,26 @@ roots([1, 0, -1])     # → [1, -1] (x² - 1 = 0)
 ```
 - Returns a complex vector. Uses companion matrix eigendecomposition.
 
+### `poly(r)` / `poly(A)`
+Monic polynomial coefficients, highest power first (MATLAB `poly`).
+
+- `poly(r)` — coefficients of the polynomial whose roots are the elements of vector `r` (row or column).
+- `poly(A)` — coefficients of the characteristic polynomial `det(λI − A)` of square matrix `A` (via eigenvalues, then the same product recursion).
+- Empty input (`[]`, `1:0`, `zeros(0,0)`, …) returns `1`.
+- A non-square matrix with both dimensions greater than 1 is an error.
+- Real roots, or a conjugate-closed set of complex roots, yield a real coefficient vector.
+
+```
+poly([2; 1])              # → [1, -3, 2]     (x-2)(x-1)
+poly([1; 1])              # → [1, -2, 1]     (x-1)²
+poly([1+1j; 1-1j])        # → [1, -2, 2]     real coeffs
+poly([1, 2, 3])           # → [1, -6, 11, -6]
+poly([1, 2; 3, 4])        # → [1, -5, -2]
+poly([])                  # → 1
+```
+
+`roots` and `poly` are inverses up to ordering and roundoff: `roots(poly(r))` recovers `r`.
+
 ### `svd(A)` / `svd(A, "econ")` / `svd(A, 0)`
 Singular value decomposition. `s = svd(A)` returns the singular values, length `min(m, n)`, descending and non-negative. `[U, s, V] = svd(A)` returns the full factors: `U` is `m×m`, `V` is `n×n`, and `s` is that same vector (not an `m×n` diagonal matrix — `diag(s)` builds the diagonal).
 
