@@ -1,6 +1,7 @@
 pub mod dense_eig;
 pub mod error;
 pub mod factor;
+pub mod finance;
 pub mod fingerprint;
 pub mod logical;
 pub mod matmul;
