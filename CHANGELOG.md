@@ -11,6 +11,11 @@ should re-validate against those entries when upgrading.
 ### Fixed
 - **Mermaid gantt charts are readable on light and dark notebook themes.** Label wrap is capped at ~42 characters with deterministic fast text metrics (gantt only, including CI hosts without Inter) so the timeline keeps a fair share of the width; long names wrap onto a second line and row height grows so labels do not collide. The gantt font is 16 px, and section / bar colours are derived from `accent_primary` instead of `border_subtle` (which made dark-on-dark bars on mocha). Gantt SVGs keep an opaque theme background so translucent section bands do not composite over white (which washed out light labels on mocha in PDF / standalone rasters), and the viewBox is padded so bars / tick labels are not clipped at the right edge. HTML `figure.mermaid` scales a typical chart to the content column on desktop and keeps intrinsic width (horizontal scroll) on narrow viewports for deliberately wide charts; PDF gantt figures use full `\linewidth` and always Latte (dark text on light). Example: `examples/notebooks/mermaid_gantt.md`. Upstream still ignores `dateFormat` / `axisFormat` / `excludes weekends` (documented).
 
+## 0.3.112
+
+### Added
+- **`poly(r)` / `poly(A)`**: MATLAB-compatible monic polynomial coefficients (highest power first). Vector `r` → coefficients of the polynomial with those roots; square matrix `A` → characteristic polynomial `det(λI − A)` via eigenvalues. Empty input returns `1`. Real roots or conjugate-closed complex sets yield a real coefficient vector. Inverse of `roots` up to ordering / roundoff. See `dev/requests/poly-from-roots.md`.
+
 ## 0.3.111
 
 ### Breaking / behavior changes
