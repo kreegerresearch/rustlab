@@ -344,6 +344,7 @@ impl BuiltinRegistry {
         // Matrix analysis
         r.register("rank", builtin_rank);
         r.register("roots", builtin_roots);
+        r.register("poly", builtin_poly);
         r.register_nargout("polyfit", super::linsys::builtin_polyfit);
         r.register("polyval", super::linsys::builtin_polyval);
         r.register("interp1", super::interp1::builtin_interp1);
@@ -12008,6 +12009,117 @@ fn builtin_roots(args: Vec<Value>) -> Result<Value, ScriptError> {
     let rs = rustlab_core::dense_eig::eigenvalues(&comp)
         .map_err(|e| ScriptError::runtime(e.to_string()))?;
     Ok(Value::Vector(Array1::from_vec(rs).into()))
+}
+
+/// Monic polynomial coefficients from roots (MATLAB `poly`).
+///
+/// Expands ∏(λ − rⱼ) by the MATLAB recursion
+/// `p(2:j+1) = p(2:j+1) − rⱼ·p(1:j)` with `p(1) = 1`. Highest power first.
+/// Empty root list → coefficient `1` (the constant monic polynomial).
+fn poly_coeffs_from_roots(roots: &[C64]) -> Vec<C64> {
+    let n = roots.len();
+    let mut p = vec![C64::new(0.0, 0.0); n + 1];
+    p[0] = C64::new(1.0, 0.0);
+    for (j, &zj) in roots.iter().enumerate() {
+        // p(2:j+1) -= zj * p(1:j)  — walk high→low so each update uses the
+        // already-written previous coefficient (MATLAB column indexing).
+        for k in (0..=j).rev() {
+            let pk = p[k];
+            p[k + 1] -= zj * pk;
+        }
+    }
+    p
+}
+
+/// Pack monic coefficients as a real vector when every imag part is negligible
+/// (MATLAB returns real coeffs for real roots and conjugate-closed sets).
+fn poly_pack_coeffs(coeffs: &[C64]) -> Value {
+    if coeffs.len() == 1 {
+        let z = coeffs[0];
+        if z.im.abs() <= 100.0 * f64::EPSILON * (1.0 + z.re.abs()) {
+            return Value::Scalar(z.re);
+        }
+        return Value::Complex(z);
+    }
+    let scale = coeffs.iter().map(|z| z.norm()).fold(1.0_f64, f64::max);
+    let tol = (coeffs.len() as f64) * 100.0 * f64::EPSILON * scale;
+    let real = coeffs.iter().all(|z| z.im.abs() <= tol);
+    if real {
+        Value::real_vector(Array1::from_iter(coeffs.iter().map(|z| z.re)))
+    } else {
+        Value::Vector(Array1::from_iter(coeffs.iter().copied()).into())
+    }
+}
+
+fn poly_reject_nonfinite(name: &str, z: C64) -> Result<(), ScriptError> {
+    if !z.re.is_finite() || !z.im.is_finite() {
+        return Err(ScriptError::type_err(format!(
+            "{name}: input must be finite (got Inf or NaN)"
+        )));
+    }
+    Ok(())
+}
+
+/// `poly(r)` — monic coefficients from roots; `poly(A)` — characteristic
+/// polynomial `det(λI − A)` via eigenvalues (MATLAB algorithm).
+fn builtin_poly(args: Vec<Value>) -> Result<Value, ScriptError> {
+    check_args("poly", &args, 1)?;
+    match &args[0] {
+        Value::Vector(v) => {
+            if v.is_empty() {
+                return Ok(Value::Scalar(1.0));
+            }
+            let roots: Vec<C64> = v.iter().copied().collect();
+            for &z in &roots {
+                poly_reject_nonfinite("poly", z)?;
+            }
+            Ok(poly_pack_coeffs(&poly_coeffs_from_roots(&roots)))
+        }
+        Value::Scalar(s) => {
+            let z = C64::new(*s, 0.0);
+            poly_reject_nonfinite("poly", z)?;
+            Ok(poly_pack_coeffs(&poly_coeffs_from_roots(&[z])))
+        }
+        Value::Complex(c) => {
+            poly_reject_nonfinite("poly", *c)?;
+            Ok(poly_pack_coeffs(&poly_coeffs_from_roots(&[*c])))
+        }
+        Value::Int { data, .. } => {
+            let z = C64::new(*data as f64, 0.0);
+            Ok(poly_pack_coeffs(&poly_coeffs_from_roots(&[z])))
+        }
+        Value::Matrix(m) => {
+            let (rows, cols) = (m.nrows(), m.ncols());
+            // Empty (0×0 / 0×n / n×0): constant monic polynomial 1.
+            if rows == 0 || cols == 0 {
+                return Ok(Value::Scalar(1.0));
+            }
+            // Row / column / 1×1: treat as a root vector (MATLAB `isvector`).
+            if rows == 1 || cols == 1 {
+                let roots: Vec<C64> = m.iter().copied().collect();
+                for &z in &roots {
+                    poly_reject_nonfinite("poly", z)?;
+                }
+                return Ok(poly_pack_coeffs(&poly_coeffs_from_roots(&roots)));
+            }
+            if rows != cols {
+                return Err(ScriptError::type_err(format!(
+                    "poly: matrix must be square (got {rows}×{cols})"
+                )));
+            }
+            for z in m.iter() {
+                poly_reject_nonfinite("poly", *z)?;
+            }
+            // MATLAB: z = eig(A); then the same product recursion.
+            let zs = rustlab_core::dense_eig::eigenvalues(m)
+                .map_err(|e| ScriptError::runtime(e.to_string()))?;
+            Ok(poly_pack_coeffs(&poly_coeffs_from_roots(&zs)))
+        }
+        other => Err(ScriptError::type_err(format!(
+            "poly: expected a vector of roots or a square matrix, got {}",
+            other.type_name()
+        ))),
+    }
 }
 
 fn builtin_iscell(args: Vec<Value>) -> Result<Value, ScriptError> {
