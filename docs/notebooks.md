@@ -1329,10 +1329,33 @@ it sits on the page colour. The roles used:
 | Timeline events, quadrant cells, mindmap nodes | an accent at 20% over `bg` |
 | Chart grid lines | `border_subtle` |
 
-Gantt, sankey, xychart, and C4 keep the renderer's own saturated series
-colours, which read on light and dark pages. LaTeX and PDF always draw
-diagrams in Latte, like the rest of the printed page. Markdown output is
-the original fence, so the viewer (GitHub, Obsidian) picks the colours.
+Gantt, sankey, xychart, and C4 keep saturated series colours. For **gantt**
+specifically, rustlab caps the label wrap at ~42 characters with
+deterministic fast text metrics (so the left gutter does not crowd out the
+timeline; long names wrap onto a second line and row height grows so
+labels do not collide — including on CI hosts without Inter), bumps the
+diagram font to 16 px, and derives section / bar hues from
+`accent_primary` so bars stay visible on dark themes (the upstream default
+base is `border_subtle`, which is too dark on mocha). Gantt SVGs keep an
+opaque theme-background canvas (other Mermaid diagrams clear theirs) so
+translucent section bands composite against the page colour in PDF and
+standalone rasters — not against white, which made light labels unreadably
+pale on mocha. The SVG viewBox is padded so bars, bar text, and the last
+axis tick are not clipped. HTML wraps each diagram in `figure.mermaid`: on
+a normal desktop column the SVG scales to fit so a typical chart is fully
+visible; on narrow viewports the intrinsic width is kept and the figure
+scrolls horizontally (for deliberately wide charts). PDF places gantt
+figures at full `\linewidth`. Sankey / xychart / C4 series colours are
+still the renderer's own. LaTeX and PDF always draw diagrams in Latte
+(dark text on a light page), like the rest of the printed page. Markdown
+output is the original fence, so the viewer (GitHub, Obsidian) picks the
+colours.
+
+**Gantt directives.** `dateFormat`, `axisFormat`, `excludes weekends`, and
+similar lines are accepted by the grammar but **not applied** by
+`mermaid-rs-renderer` today — tick labels are always `YYYY-MM-DD`, and
+weekend exclusion is ignored. Use absolute dates and `after <id>` for
+dependencies. Example notebook: `examples/notebooks/mermaid_gantt.md`.
 
 **Caching.** Each rendered diagram is hashed (BLAKE3) over its source and
 theme, and cached under `plots/<notebook>/.cache/`. Re-renders only redraw

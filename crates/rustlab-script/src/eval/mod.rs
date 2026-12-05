@@ -1,5 +1,6 @@
 pub(crate) mod builtin_cancel;
 pub mod builtins;
+pub(crate) mod c2d;
 pub mod decomposition;
 pub(crate) mod elementwise;
 pub mod fast_hash;
@@ -5595,6 +5596,7 @@ const IMPURE_BUILTINS: &[&str] = &[
     "contourf",
     "dbcont",
     "dbquit",
+    "errorbar",
     "fgetl",
     "figure",
     "figure_close",

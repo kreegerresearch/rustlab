@@ -1,11 +1,10 @@
 //! Single-row and single-column reads on sparse matrices, and empty
 //! selections.
 //!
-//! A non-empty `S(r, cols)` / `S(rows, c)` is a dense row / dense `N×1`
-//! column filled from that line's stored entries; it must never densify the
-//! whole matrix (`rustlab_em`, 0.3.77: ~76 GB at 41³). Any selection with no
-//! rows or no columns is an empty sparse matrix of the selected shape, as in
-//! MATLAB.
+//! A non-empty `S(r, cols)` / `S(rows, c)` is a sparse `1×N` / `N×1` matrix
+//! gathered from that line's stored entries (MATLAB); it must never densify
+//! the whole matrix (`rustlab_em`, 0.3.77: ~76 GB at 41³). Any selection with
+//! no rows or no columns is an empty sparse matrix of the selected shape.
 
 use rustlab_script::{Evaluator, Value};
 
@@ -177,20 +176,27 @@ fn row_and_column_subscripts_match_dense() {
     let ev = eval(&format!(
         "{FIXTURE}
          mr = [true, false, true, true]; mc = [false, true, true, false, true];
-         r1 = max(abs(S(2, mc) - D(2, mc)));
-         r2 = max(abs(S(1, [5, 1, 1, 3]) - D(1, [5, 1, 1, 3])));
-         r3 = max(abs(S(4, end:-1:1) - D(4, end:-1:1)));
-         r4 = max(abs(S(end - 1, :) - D(end - 1, :)));
-         r5 = max(abs(S(end, [end, end - 1]) - D(end, [end, end - 1])));
-         c1 = max(abs(S(mr, 1) - D(mr, 1)));
-         c2 = max(abs(S([4, 2, 2, 1], 3) - D([4, 2, 2, 1], 3)));
-         c3 = max(abs(S(end:-1:1, 1) - D(end:-1:1, 1)));
-         c4 = max(abs(S(:, end - 1) - D(:, end - 1)));
-         c5 = max(abs(S([end, end - 1], end) - D([end, end - 1], end)));
-         s1 = size(S(2, mc)); s2 = size(S([4, 2, 2, 1], 3)); s3 = size(S(mr, 1));"
+         r1 = max(max(abs(full(S(2, mc)) - D(2, mc))));
+         r2 = max(max(abs(full(S(1, [5, 1, 1, 3])) - D(1, [5, 1, 1, 3]))));
+         r3 = max(max(abs(full(S(4, end:-1:1)) - D(4, end:-1:1))));
+         r4 = max(max(abs(full(S(end - 1, :)) - D(end - 1, :))));
+         r5 = max(max(abs(full(S(end, [end, end - 1])) - D(end, [end, end - 1]))));
+         c1 = max(max(abs(full(S(mr, 1)) - D(mr, 1))));
+         c2 = max(max(abs(full(S([4, 2, 2, 1], 3)) - D([4, 2, 2, 1], 3))));
+         c3 = max(max(abs(full(S(end:-1:1, 1)) - D(end:-1:1, 1))));
+         c4 = max(max(abs(full(S(:, end - 1)) - D(:, end - 1))));
+         c5 = max(max(abs(full(S([end, end - 1], end)) - D([end, end - 1], end))));
+         s1 = size(S(2, mc)); s2 = size(S([4, 2, 2, 1], 3)); s3 = size(S(mr, 1));
+         p1 = issparse(S(2, mc)); p2 = issparse(S([4, 2, 2, 1], 3)); p3 = issparse(S(mr, 1));"
     ));
-    for n in ["r1", "r2", "r3", "r4", "r5", "c1", "c2", "c3", "c4", "c5"] {
-        assert_eq!(scalar(&ev, n), 0.0, "{n}");
+    for n in [
+        "r1", "r2", "r3", "r4", "r5", "c1", "c2", "c3", "c4", "c5", "p1", "p2", "p3",
+    ] {
+        assert_eq!(
+            scalar(&ev, n),
+            if n.starts_with('p') { 1.0 } else { 0.0 },
+            "{n}"
+        );
     }
     assert_eq!(reals(&ev, "s1"), vec![1.0, 3.0]);
     assert_eq!(reals(&ev, "s2"), vec![4.0, 1.0]);
@@ -205,27 +211,44 @@ fn complex_real_mixed_and_zero_lines() {
         "{FIXTURE}
          re = S(:, 2); cx = S(:, 3); mx = S(:, 1); zc = S(:, 4); zr = S(3, :);
          rr = S(4, :);
-         e1 = max(abs(re - D(:, 2))); e2 = max(abs(cx - D(:, 3)));
-         e3 = max(abs(mx - D(:, 1))); e4 = max(abs(rr - D(4, :)));
-         i1 = max(abs(imag(re))); n4 = max(abs(zc)); n5 = max(abs(zr));"
+         e1 = max(max(abs(full(re) - D(:, 2)))); e2 = max(max(abs(full(cx) - D(:, 3))));
+         e3 = max(max(abs(full(mx) - D(:, 1)))); e4 = max(max(abs(full(rr) - D(4, :))));
+         i1 = max(max(abs(imag(full(re))))); n4 = nnz(zc); n5 = nnz(zr);
+         p_re = issparse(re); p_rr = issparse(rr);"
     ));
-    for n in ["e1", "e2", "e3", "e4", "i1", "n4", "n5"] {
-        assert_eq!(scalar(&ev, n), 0.0, "{n}");
+    for n in ["e1", "e2", "e3", "e4", "i1", "n4", "n5", "p_re", "p_rr"] {
+        let want = if n.starts_with('p') {
+            1.0
+        } else if n == "n4" || n == "n5" {
+            0.0
+        } else {
+            0.0
+        };
+        assert_eq!(scalar(&ev, n), want, "{n}");
     }
-    let col = |name: &str| match ev.get(name) {
-        Some(Value::Matrix(m)) => {
-            assert_eq!(m.dim(), (4, 1), "{name}");
-            m.iter().copied().collect::<Vec<_>>()
-        }
-        other => panic!("{name}: expected a 4×1 column, got {other:?}"),
+    assert_eq!(sparse_dims(&ev, "cx"), (4, 1, 2));
+    assert_eq!(sparse_dims(&ev, "zr"), (1, 5, 0));
+    let cx = match ev.get("cx") {
+        Some(Value::SparseMatrix(s)) => s,
+        other => panic!("cx: {other:?}"),
     };
-    let cx = col("cx");
-    assert_eq!((cx[1].re, cx[1].im), (1.0, 4.0));
-    assert_eq!((cx[3].re, cx[3].im), (0.0, -2.0));
-    let mx = col("mx");
-    assert_eq!((mx[0].re, mx[1].im, mx[3].re), (5.0, 2.0, -1.0));
-    assert!(col("zc").iter().all(|z| z.re == 0.0 && z.im == 0.0));
-    assert!(matches!(ev.get("zr"), Some(Value::Vector(v)) if v.len() == 5));
+    assert_eq!(
+        (
+            cx.get(1, 0).re,
+            cx.get(1, 0).im,
+            cx.get(3, 0).re,
+            cx.get(3, 0).im
+        ),
+        (1.0, 4.0, 0.0, -2.0)
+    );
+    let mx = match ev.get("mx") {
+        Some(Value::SparseMatrix(s)) => s,
+        other => panic!("mx: {other:?}"),
+    };
+    assert_eq!(
+        (mx.get(0, 0).re, mx.get(1, 0).im, mx.get(3, 0).re),
+        (5.0, 2.0, -1.0)
+    );
 }
 
 // ---- edge lines -----------------------------------------------------------
@@ -234,21 +257,27 @@ fn complex_real_mixed_and_zero_lines() {
 fn first_last_and_degenerate_shapes() {
     let ev = eval(&format!(
         "{FIXTURE}
-         e1 = max(abs(S(1, :) - D(1, :))); e2 = max(abs(S(end, :) - D(end, :)));
-         e3 = max(abs(S(:, 1) - D(:, 1))); e4 = max(abs(S(:, end) - D(:, end)));
+         e1 = max(max(abs(full(S(1, :)) - D(1, :)))); e2 = max(max(abs(full(S(end, :)) - D(end, :))));
+         e3 = max(max(abs(full(S(:, 1)) - D(:, 1)))); e4 = max(max(abs(full(S(:, end)) - D(:, end))));
          R = sparse([1, 1], [2, 5], [3, 4], 1, 5); C = sparse([2, 3], [1, 1], [6, 7], 3, 1);
          r = R(1, :); c = C(:, 1); rs = R(1, 2:4); cs = C(2:3, 1);
-         rk = R(:, 5); ck = C(3, :);"
+         rk = R(:, 5); ck = C(3, :);
+         fr = full(r); fc = full(c); frs = full(rs); fcs = full(cs);
+         pr = issparse(r); pc = issparse(c); prs = issparse(rs); pcs = issparse(cs);"
     ));
-    for n in ["e1", "e2", "e3", "e4"] {
-        assert_eq!(scalar(&ev, n), 0.0, "{n}");
+    for n in ["e1", "e2", "e3", "e4", "pr", "pc", "prs", "pcs"] {
+        assert_eq!(
+            scalar(&ev, n),
+            if n.starts_with('p') { 1.0 } else { 0.0 },
+            "{n}"
+        );
     }
-    assert_eq!(reals(&ev, "r"), vec![0.0, 3.0, 0.0, 0.0, 4.0]);
-    assert!(matches!(ev.get("r"), Some(Value::Vector(_))));
-    assert!(matches!(ev.get("c"), Some(Value::Matrix(m)) if m.dim() == (3, 1)));
-    assert_eq!(reals(&ev, "c"), vec![0.0, 6.0, 7.0]);
-    assert_eq!(reals(&ev, "rs"), vec![3.0, 0.0, 0.0]);
-    assert_eq!(reals(&ev, "cs"), vec![6.0, 7.0]);
+    assert_eq!(sparse_dims(&ev, "r"), (1, 5, 2));
+    assert_eq!(sparse_dims(&ev, "c"), (3, 1, 2));
+    assert_eq!(reals(&ev, "fr"), vec![0.0, 3.0, 0.0, 0.0, 4.0]);
+    assert_eq!(reals(&ev, "fc"), vec![0.0, 6.0, 7.0]);
+    assert_eq!(reals(&ev, "frs"), vec![3.0, 0.0, 0.0]);
+    assert_eq!(reals(&ev, "fcs"), vec![6.0, 7.0]);
     assert!(matches!(ev.get("rk"), Some(Value::Scalar(x)) if *x == 4.0));
     assert!(matches!(ev.get("ck"), Some(Value::Scalar(x)) if *x == 7.0));
 }
@@ -285,24 +314,40 @@ fn bad_subscripts_give_the_dense_error() {
 /// densifies the matrix fails. Both orientations, plus reads inside
 /// expressions and assignments.
 #[test]
-fn huge_sparse_lines_do_not_densify() {
+fn huge_sparse_lines_stay_sparse() {
     let ev = eval(
         "n = 1000000; S = sparse([1, n, 7], [1, n, n], [3, 4, 2j], n, n);
          c = S(:, n); r = S(n, :); c1 = S(:, 1); r7 = S(7, :);
-         sc = size(c); sr = size(r);
-         t = sum(c); u = sum(r); w = sum(abs(c1)) + sum(abs(r7));
-         y = 2 * S(:, n) + 1; ys = sum(y);
-         v = zeros(1, 3); v(2) = S(n, n); v(3) = sum(S(1, 1:10));
-         z = S(n, [n, 1, n]); E = S(:, []); nE = numel(E); kE = isempty(E);",
+         sc = size(c); sr = size(r); pc = issparse(c); pr = issparse(r);
+         nc = nnz(c); nr = nnz(r); nc1 = nnz(c1); nr7 = nnz(r7);
+         t = c(n, 1) + c(7, 1); u = r(1, n);
+         w = abs(c1(1, 1)) + abs(r7(1, n));
+         y = 2 * full(S(:, n)) + 1; ys = sum(y);
+         v = zeros(1, 3); v(2) = S(n, n); v(3) = sum(full(S(1, 1:10)));
+         z = full(S(n, [n, 1, n])); E = S(:, []); nE = numel(E); kE = isempty(E);",
     );
     assert_eq!(reals(&ev, "sc"), vec![1e6, 1.0]);
     assert_eq!(reals(&ev, "sr"), vec![1.0, 1e6]);
+    assert_eq!(sparse_dims(&ev, "c"), (1_000_000, 1, 2));
+    assert_eq!(sparse_dims(&ev, "r"), (1, 1_000_000, 1));
+    for (name, want) in [
+        ("pc", 1.0),
+        ("pr", 1.0),
+        ("nc", 2.0),
+        ("nr", 1.0),
+        ("nc1", 1.0),
+        ("nr7", 1.0),
+        ("u", 4.0),
+        ("w", 5.0),
+        ("nE", 0.0),
+        ("kE", 1.0),
+    ] {
+        assert_eq!(scalar(&ev, name), want, "{name}");
+    }
     match ev.get("t") {
         Some(Value::Complex(z)) => assert_eq!((z.re, z.im), (4.0, 2.0)),
         other => panic!("t: {other:?}"),
     }
-    assert_eq!(scalar(&ev, "u"), 4.0);
-    assert_eq!(scalar(&ev, "w"), 5.0);
     match ev.get("ys") {
         Some(Value::Complex(z)) => assert_eq!((z.re, z.im), (1e6 + 8.0, 4.0)),
         other => panic!("ys: {other:?}"),
@@ -310,8 +355,6 @@ fn huge_sparse_lines_do_not_densify() {
     assert_eq!(reals(&ev, "v"), vec![0.0, 4.0, 3.0]);
     assert_eq!(reals(&ev, "z"), vec![4.0, 0.0, 4.0]);
     assert_eq!(sparse_dims(&ev, "E"), (1_000_000, 0, 0));
-    assert_eq!(scalar(&ev, "nE"), 0.0);
-    assert_eq!(scalar(&ev, "kE"), 1.0);
 }
 
 // ---- Value API, no parser -------------------------------------------------
@@ -366,20 +409,20 @@ fn value_index_single_line_and_element() {
     let s = fixture_value();
     let col = s.index_ref(vec![Value::All, Value::Scalar(3.0)]).unwrap();
     match &col {
-        Value::Matrix(m) => {
-            assert_eq!(m.dim(), (4, 1));
-            assert_eq!((m[[1, 0]].re, m[[1, 0]].im), (1.0, 4.0));
-            assert_eq!(m.iter().filter(|z| z.norm() != 0.0).count(), 1);
+        Value::SparseMatrix(sm) => {
+            assert_eq!((sm.rows, sm.cols, sm.entries.len()), (4, 1, 1));
+            assert_eq!((sm.get(1, 0).re, sm.get(1, 0).im), (1.0, 4.0));
         }
-        other => panic!("expected a 4×1 column, got {other:?}"),
+        other => panic!("expected a sparse 4×1 column, got {other:?}"),
     }
     let row = s.index_ref(vec![Value::Scalar(4.0), Value::All]).unwrap();
     match &row {
-        Value::Vector(v) => assert_eq!(
-            v.iter().map(|z| z.re).collect::<Vec<_>>(),
-            vec![0.0, 0.0, 0.0, 0.0, 9.0]
-        ),
-        other => panic!("expected a dense row, got {other:?}"),
+        Value::SparseMatrix(sm) => {
+            assert_eq!((sm.rows, sm.cols, sm.entries.len()), (1, 5, 1));
+            assert_eq!(sm.get(0, 4).re, 9.0);
+            assert_eq!(sm.get(0, 0).re, 0.0);
+        }
+        other => panic!("expected a sparse 1×5 row, got {other:?}"),
     }
     assert!(matches!(
         s.index_ref(vec![Value::Scalar(1.0), Value::Scalar(1.0)]),
@@ -396,7 +439,7 @@ fn value_index_single_line_and_element() {
 }
 
 #[test]
-fn value_index_huge_line_does_not_densify() {
+fn value_index_huge_line_stays_sparse() {
     let n = 1_000_000;
     let one = num_complex::Complex::new(1.0, 0.0);
     let s = Value::SparseMatrix(rustlab_core::SparseMat::new(
@@ -407,11 +450,19 @@ fn value_index_huge_line_does_not_densify() {
     let col = s
         .index_ref(vec![Value::All, Value::Scalar(n as f64)])
         .unwrap();
-    assert!(matches!(&col, Value::Matrix(m) if m.dim() == (n, 1) && m[[6, 0]].re == 2.0));
+    assert!(matches!(
+        &col,
+        Value::SparseMatrix(sm) if sm.rows == n && sm.cols == 1 && sm.entries.len() == 2
+            && sm.get(6, 0).re == 2.0
+    ));
     let row = s
         .index_ref(vec![Value::Scalar(n as f64), Value::All])
         .unwrap();
-    assert!(matches!(&row, Value::Vector(v) if v.len() == n && v[n - 1].re == 4.0));
+    assert!(matches!(
+        &row,
+        Value::SparseMatrix(sm) if sm.rows == 1 && sm.cols == n && sm.entries.len() == 1
+            && sm.get(0, n - 1).re == 4.0
+    ));
     assert_eq!(
         dims(&s.index_ref(vec![Value::All, empty_index()]).unwrap()),
         (n, 0, 0)
@@ -431,5 +482,5 @@ fn rlab_script_sparse_line_reads() {
     let stmts = rustlab_script::parse_file(path).expect("parse");
     let mut ev = Evaluator::new();
     ev.run_script(&stmts).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(scalar(&ev, "checks"), 26.0);
+    assert_eq!(scalar(&ev, "checks"), 27.0);
 }
