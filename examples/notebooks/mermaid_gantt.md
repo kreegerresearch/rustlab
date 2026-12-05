@@ -5,10 +5,11 @@ title: Mermaid Gantt Charts
 # Mermaid Gantt Charts
 
 Gantt diagrams render as static SVG through the same pure-Rust Mermaid
-path as flowcharts (no CDN). Task labels stay on one line when they are
-moderately long, bars use the theme accent (readable on mocha and latte),
-and a narrow viewport scrolls the chart horizontally instead of shrinking
-the fonts.
+path as flowcharts (no CDN). Long task labels wrap past ~40 characters
+onto a second line (row height grows so nothing overlaps), bars use the
+theme accent (readable on mocha and latte), and a normal desktop column
+shows a typical chart in full. A narrow viewport scrolls a deliberately
+wide chart horizontally instead of shrinking the fonts.
 
 > [!NOTE]
 > Directives such as `dateFormat`, `axisFormat`, and `excludes weekends`
@@ -60,8 +61,9 @@ gantt
 
 ## Many tasks (wide chart)
 
-Thirty-two short tasks across two sections — the figure scrolls
-horizontally in HTML when the content column is narrower than the SVG.
+Thirty-two short tasks across two sections — on a narrow viewport the
+figure scrolls horizontally in HTML when the content column is narrower
+than the SVG.
 
 ```mermaid
 gantt

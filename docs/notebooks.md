@@ -1330,22 +1330,26 @@ it sits on the page colour. The roles used:
 | Chart grid lines | `border_subtle` |
 
 Gantt, sankey, xychart, and C4 keep saturated series colours. For **gantt**
-specifically, rustlab widens the label wrap to 120 characters with
-deterministic fast text metrics (so long task names stay on one line on
-every host — including CI without Inter — instead of colliding with the
-next row), bumps the diagram font to 16 px, and derives section / bar hues
-from `accent_primary` so bars stay visible on dark themes (the upstream
-default base is `border_subtle`, which is too dark on mocha). Gantt SVGs
-keep an opaque theme-background canvas (other Mermaid diagrams clear
-theirs) so translucent section bands composite against the page colour in
-PDF and standalone rasters — not against white, which made light labels
-unreadably pale on mocha. HTML wraps each diagram in `figure.mermaid` with
-horizontal scrolling so a narrow viewport does not shrink the fonts; PDF
-places gantt figures at full `\linewidth`. Sankey / xychart / C4 series
-colours are still the renderer's own. LaTeX and PDF always draw diagrams
-in Latte (dark text on a light page), like the rest of the printed page.
-Markdown output is the original fence, so the viewer (GitHub, Obsidian)
-picks the colours.
+specifically, rustlab caps the label wrap at ~42 characters with
+deterministic fast text metrics (so the left gutter does not crowd out the
+timeline; long names wrap onto a second line and row height grows so
+labels do not collide — including on CI hosts without Inter), bumps the
+diagram font to 16 px, and derives section / bar hues from
+`accent_primary` so bars stay visible on dark themes (the upstream default
+base is `border_subtle`, which is too dark on mocha). Gantt SVGs keep an
+opaque theme-background canvas (other Mermaid diagrams clear theirs) so
+translucent section bands composite against the page colour in PDF and
+standalone rasters — not against white, which made light labels unreadably
+pale on mocha. The SVG viewBox is padded so bars, bar text, and the last
+axis tick are not clipped. HTML wraps each diagram in `figure.mermaid`: on
+a normal desktop column the SVG scales to fit so a typical chart is fully
+visible; on narrow viewports the intrinsic width is kept and the figure
+scrolls horizontally (for deliberately wide charts). PDF places gantt
+figures at full `\linewidth`. Sankey / xychart / C4 series colours are
+still the renderer's own. LaTeX and PDF always draw diagrams in Latte
+(dark text on a light page), like the rest of the printed page. Markdown
+output is the original fence, so the viewer (GitHub, Obsidian) picks the
+colours.
 
 **Gantt directives.** `dateFormat`, `axisFormat`, `excludes weekends`, and
 similar lines are accepted by the grammar but **not applied** by
