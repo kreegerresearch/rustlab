@@ -1519,6 +1519,20 @@ document.addEventListener('click', (e) => {{
     width: 100%;
     height: 100%;
   }}
+  /* Mermaid SVGs: on a normal desktop column, scale to fit so a typical
+     gantt (capped label gutter) is fully visible without scrolling. On
+     narrow viewports keep the intrinsic width so a deliberately wide
+     chart can scroll horizontally instead of shrinking fonts away. */
+  figure.mermaid {{
+    margin: {space_3} 0;
+    max-width: 100%;
+    overflow-x: auto;
+  }}
+  figure.mermaid > svg {{
+    display: block;
+    height: auto;
+    max-width: 100%;
+  }}
   main > footer {{
     color: {footer_text};
     font-size: 0.8rem;
@@ -1731,6 +1745,10 @@ document.addEventListener('click', (e) => {{
   @media (max-width: 799px) {{
     .rl-drive {{
       grid-template-columns: minmax(0, 1fr);
+    }}
+    /* Intrinsic gantt width + horizontal scroll on narrow viewports. */
+    figure.mermaid > svg {{
+      max-width: none;
     }}
   }}
   /* ── Exercise / solution blocks ── */
@@ -7700,6 +7718,18 @@ w = 4
         );
         assert!(!html.contains("cdn.jsdelivr.net/npm/mermaid"));
         assert!(!html.contains("mermaid.initialize("));
+        // Gantt-friendly container: fit the column on desktop; keep
+        // intrinsic width (horizontal scroll) on narrow viewports.
+        assert!(html.contains("figure.mermaid"));
+        assert!(html.contains("overflow-x: auto"));
+        assert!(
+            html.contains("figure.mermaid > svg") && html.contains("max-width: 100%"),
+            "desktop mermaid SVG should scale to the content column"
+        );
+        assert!(
+            html.contains("@media (max-width: 799px)") && html.contains("max-width: none"),
+            "narrow viewports must keep intrinsic SVG width for scroll"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
