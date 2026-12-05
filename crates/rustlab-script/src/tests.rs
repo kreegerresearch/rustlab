@@ -13832,29 +13832,31 @@ mod tensor3_index_tests {
         }
     }
 
-    // ── READ: non-canonical slices A(i, :, :) and A(:, j, :) → Matrix ───────
+    // ── READ: non-canonical slices A(i, :, :) and A(:, j, :) keep singletons ─
 
     #[test]
-    fn read_row_slab_returns_matrix() {
+    fn read_row_slab_keeps_leading_singleton() {
         let src = build_encoded("A", 2, 3, 4);
-        let ev = run(&format!("{src}\nM = A(1, :, :)"));
-        // Fixing i=1, M[j,k] = 100 + 10*j + k where j,k 1-based; stored 0-based
-        assert_eq!(matrix_shape(&ev, "M"), (3, 4));
-        if let Value::Matrix(m) = ev.get("M").unwrap() {
-            assert_eq!(m[[0, 0]].re, 111.0);
-            assert_eq!(m[[2, 3]].re, 134.0);
+        let ev = run(&format!("{src}\nM = A(1, :, :); N = squeeze(M)"));
+        // MATLAB: 1×n×p; squeeze → n×p. M[1,j,k] = 100 + 10*j + k
+        assert_eq!(tensor3_shape(&ev, "M"), (1, 3, 4));
+        assert_eq!(matrix_shape(&ev, "N"), (3, 4));
+        if let Value::Tensor3(t) = ev.get("M").unwrap() {
+            assert_eq!(t[[0, 0, 0]].re, 111.0);
+            assert_eq!(t[[0, 2, 3]].re, 134.0);
         }
     }
 
     #[test]
-    fn read_col_slab_returns_matrix() {
+    fn read_col_slab_keeps_middle_singleton() {
         let src = build_encoded("A", 2, 3, 4);
-        let ev = run(&format!("{src}\nM = A(:, 2, :)"));
-        // Fixing j=2, M[i,k] = 100*i + 20 + k
-        assert_eq!(matrix_shape(&ev, "M"), (2, 4));
-        if let Value::Matrix(m) = ev.get("M").unwrap() {
-            assert_eq!(m[[0, 0]].re, 121.0);
-            assert_eq!(m[[1, 3]].re, 224.0);
+        let ev = run(&format!("{src}\nM = A(:, 2, :); N = squeeze(M)"));
+        // MATLAB: m×1×p; squeeze → m×p. M[i,1,k] = 100*i + 20 + k
+        assert_eq!(tensor3_shape(&ev, "M"), (2, 1, 4));
+        assert_eq!(matrix_shape(&ev, "N"), (2, 4));
+        if let Value::Tensor3(t) = ev.get("M").unwrap() {
+            assert_eq!(t[[0, 0, 0]].re, 121.0);
+            assert_eq!(t[[1, 0, 3]].re, 224.0);
         }
     }
 
@@ -13887,18 +13889,27 @@ mod tensor3_index_tests {
         assert_eq!(tensor3_shape(&ev, "B"), (2, 3, 2));
     }
 
-    // ── READ: vector result when two dimensions are singleton ───────────────
+    // ── READ: two leading singletons stay as 1×1×p (MATLAB) ────────────────
 
     #[test]
-    fn read_two_singletons_returns_vector() {
+    fn read_two_leading_singletons_keeps_tensor3() {
         let src = build_encoded("A", 2, 3, 4);
-        let ev = run(&format!("{src}\nv = A(1, 1, :)"));
-        if let Value::Vector(v) = ev.get("v").unwrap() {
-            assert_eq!(v.len(), 4);
-            assert_eq!(v[0].re, 111.0);
-            assert_eq!(v[3].re, 114.0);
+        let ev = run(&format!("{src}\nv = A(1, 1, :); w = squeeze(v)"));
+        assert_eq!(tensor3_shape(&ev, "v"), (1, 1, 4));
+        if let Value::Tensor3(t) = ev.get("v").unwrap() {
+            assert_eq!(t[[0, 0, 0]].re, 111.0);
+            assert_eq!(t[[0, 0, 3]].re, 114.0);
         } else {
-            panic!("A(1, 1, :) should return Vector");
+            panic!("A(1, 1, :) should return Tensor3(1,1,4)");
+        }
+        // squeeze drops both leading singletons → length-p vector
+        match ev.get("w").unwrap() {
+            Value::Vector(w) => {
+                assert_eq!(w.len(), 4);
+                assert_eq!(w[0].re, 111.0);
+                assert_eq!(w[3].re, 114.0);
+            }
+            other => panic!("squeeze(A(1,1,:)) should be Vector, got {}", other.type_name()),
         }
     }
 

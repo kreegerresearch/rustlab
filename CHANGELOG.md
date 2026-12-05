@@ -6,6 +6,44 @@ several PRs while that version is current. **Breaking / behavior changes**
 get their own subsection with migration guidance — downstream script owners
 should re-validate against those entries when upgrading.
 
+## 0.3.115
+
+### Breaking / behavior changes
+- **Tensor3 three-subscript slices match MATLAB's trailing-singleton rule.**
+  Leading / middle singletons are kept; only trailing singletons drop (while
+  keeping at least two dimensions). Previously every singleton was dropped:
+  - `T(i, :, :)` is now `1×n×p` (was `n×p`). Use `squeeze(T(i, :, :))` for the
+    `n×p` matrix.
+  - `T(:, j, :)` is now `m×1×p` (was `m×p`). Use `squeeze` for `m×p`.
+  - `T(i, j, :)` is now `1×1×p` (was a length-`p` vector). Use `squeeze` for a
+    length-`p` vector.
+  - `T(:, :, k)` stays `m×n`; `T(i, :, k)` stays `1×n`; `T(:, j, k)` stays
+    `m×1`; a single element stays a scalar.
+  - *Migration:* wrap slices that previously returned a matrix/vector in
+    `squeeze(...)`, or update `size` / `ndims` / assignment expectations.
+    Assignment still accepts the dropped-singleton RHS (`T(i, :, :) = M` with
+    an `n×p` `M`).
+
+- **Sparse two-subscript indexing returns sparse results, as in MATLAB.**
+  `S(k, :)`, `S(:, k)`, empty `S(:, [])` / `S([], k)`, and every other
+  non-scalar two-subscript selection stay sparse (gathered via
+  `sparse_submatrix` in O(nnz)). Only `S(i, j)` (two scalars) is a dense
+  scalar. Previously a single row or column was densified.
+  - *Migration:* wrap in `full(...)` where a dense row/column is required
+    (e.g. before a dense-only builtin, or when assigning into a dense target
+    that does not accept a sparse RHS).
+
+### Added
+- Reference tests: `crates/rustlab-script/tests/tensor3_indexing.rs`,
+  extended `sparse_line_reads.rs` / `sparse_submatrix.rs` (issparse, nnz,
+  empty index, `end`, logical masks).
+
+### Performance
+- Sparse `S(:, k)` / `S(k, :)` stay O(nnz) gathers (no densify). On a 4-core
+  Linux VM (release `rustlab`): 41³ Laplacian (~68k×68k, ~480k nnz) ≈ 4.8 ms
+  per column+row pair; `sprand(2000,2000,0.01)` ≈ 0.21 ms/pair. Previously a
+  single row/column of the 41³ operator densified the whole matrix (~76 GB).
+
 ## 0.3.111
 
 ### Breaking / behavior changes
