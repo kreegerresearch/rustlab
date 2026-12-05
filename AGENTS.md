@@ -1404,6 +1404,7 @@ primary     = NUMBER | STRING | IDENT
 | `dbquit` | `dbquit` | Abort a `keyboard` session (exit 1). Same non-terminal error as `keyboard` |
 | `plot` | `plot(x)` / `plot(x, y)` / `plot(x1, y1, x2, y2, ...)` | Terminal line chart. Several `(x, y)` pairs draw several series; a line spec (`r`, `b--`, `ko`) may follow a pair. `:` and `-.` draw dashed. A dangling x is an error. `plot(y1, y2)` is one pair. |
 | `stem` | `stem(x)` | Terminal stem chart (blocks until keypress) |
+| `errorbar` | `errorbar(y, e)` / `errorbar(x, y, e)` / `errorbar(x, y, neg, pos)` | Line + vertical error whiskers/caps; style/color like `plot()`; Plotly `error_y` in HTML |
 | `window` | `window(name, n)` | Real window vector |
 | `fft` | `fft(v)` / `fft(v, n)` | Complex spectrum with exactly `length(v)` (or `n`) bins — **length-preserving** (0.3.7-dev breaking change: no silent pad-to-pow2). Radix-2 for powers of two, hand-rolled Bluestein chirp-z otherwise; `n` zero-pads or truncates first (any positive integer). Axis idiom: `fftfreq(length(X), fs)`. |
 | `ifft` | `ifft(V)` / `ifft(V, n)` | Inverse DFT with 1/n scaling; accepts **any** length (previously errored off powers of two). `ifft(fft(x))` is an exact-length round trip. |

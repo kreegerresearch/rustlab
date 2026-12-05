@@ -421,15 +421,35 @@ yaxis{ax}: {{ domain: [{y0:.4}, {y1:.4}], anchor: "{x_id}", range: [{lo}, {hi}],
                 |lim: (Option<f64>, Option<f64>)| (lim.0.map(f64::log10), lim.1.map(f64::log10));
             let xtype = if x_log { r#", type: "log""# } else { "" };
             let ytype = if y_log { r#", type: "log""# } else { "" };
-            let xrange = if x_log {
-                format_range(log10_lim(panel.xlim))
+            // Error-bar series: fill missing auto limits from the shared
+            // padded bounds so Plotly keeps end caps inside the axes
+            // (matches SVG). Explicit xlim/ylim ends still win.
+            let (xlim, ylim) = if crate::figure::panel_has_errorbar(panel) {
+                match crate::figure::compute_axis_bounds(panel) {
+                    Some((ax0, ax1, ay0, ay1)) => (
+                        (
+                            panel.xlim.0.or(Some(ax0)),
+                            panel.xlim.1.or(Some(ax1)),
+                        ),
+                        (
+                            panel.ylim.0.or(Some(ay0)),
+                            panel.ylim.1.or(Some(ay1)),
+                        ),
+                    ),
+                    None => (panel.xlim, panel.ylim),
+                }
             } else {
-                format_range(panel.xlim)
+                (panel.xlim, panel.ylim)
+            };
+            let xrange = if x_log {
+                format_range(log10_lim(xlim))
+            } else {
+                format_range(xlim)
             };
             let yrange = if y_log {
-                format_range(log10_lim(panel.ylim))
+                format_range(log10_lim(ylim))
             } else {
-                format_range(panel.ylim)
+                format_range(ylim)
             };
             // exponentformat: "none" disables Plotly's SI tick suffixes
             // ("B" for billions, "G" for giga, …). rfplot (and any other
@@ -881,6 +901,42 @@ yaxis{ax}: {{ domain: [{y0:.4}, {y1:.4}], anchor: "{x_id}", automargin: true, ti
                         ya = yaxis_ref,
                     ));
                 }
+                PlotKind::ErrorBar => {
+                    let legend_attr = if series.label.is_empty() {
+                        ", showlegend: false"
+                    } else {
+                        ""
+                    };
+                    let dash = match series.style {
+                        LineStyle::Solid => "solid",
+                        LineStyle::Dashed => "dash",
+                    };
+                    let pos = series
+                        .y_err_pos
+                        .as_ref()
+                        .map(|v| json_f64_array(v))
+                        .unwrap_or_else(|| "[]".into());
+                    let neg = series
+                        .y_err_neg
+                        .as_ref()
+                        .map(|v| json_f64_array(v))
+                        .unwrap_or_else(|| "[]".into());
+                    traces.push_str(&format!(
+                        r#"{{ x: {x}, y: {y}, type: "{stype}", mode: "lines+markers", name: "{name}", line: {{ color: "{color}", dash: "{dash}" }}, marker: {{ color: "{color}", size: 6 }}, error_y: {{ type: "data", symmetric: false, array: {pos}, arrayminus: {neg}, color: "{color}" }}, xaxis: "{xa}", yaxis: "{ya}"{legend} }},
+"#,
+                        stype = scatter_type,
+                        x = json_f64_array(&series.x_data),
+                        y = json_f64_array(&series.y_data),
+                        name = escape_js(&series.label),
+                        color = color_str,
+                        dash = dash,
+                        pos = pos,
+                        neg = neg,
+                        xa = xaxis_ref,
+                        ya = yaxis_ref,
+                        legend = legend_attr,
+                    ));
+                }
             }
         }
     }
@@ -1051,6 +1107,8 @@ mod tests {
                 style: LineStyle::Solid,
                 label: "S21".into(),
                 kind: PlotKind::Line,
+                y_err_neg: None,
+                y_err_pos: None,
             });
         }
         let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
@@ -1147,6 +1205,8 @@ mod tests {
             color: SeriesColor::Cyan,
             style: LineStyle::Solid,
             kind: PlotKind::Bar,
+            y_err_neg: None,
+            y_err_pos: None,
         });
 
         let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
@@ -1197,6 +1257,8 @@ mod tests {
             color: SeriesColor::Cyan,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
 
         let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
@@ -1214,6 +1276,61 @@ mod tests {
             div.contains(r#"x: ["Mon","Tue","Wed","Thu","Fri"]"#),
             "line trace x should carry the label strings, not numeric indices; got:\n{}",
             div
+        );
+    }
+
+    #[test]
+    fn errorbar_html_pads_range_so_end_caps_fit() {
+        // Auto limits for errorbar must emit an explicit Plotly range that
+        // includes the horizontal cap half-width at the first and last x.
+        let mut fig = FigureState::new();
+        let x = vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+        let half = crate::errorbar::cap_half_width(&x);
+        {
+            let sp = fig.current_mut();
+            sp.series.push(Series {
+                label: "eb".into(),
+                x_data: x.clone(),
+                y_data: vec![1.0, 2.0, 1.5, 2.5, 2.0, 2.2],
+                color: SeriesColor::Blue,
+                style: LineStyle::Solid,
+                kind: PlotKind::ErrorBar,
+                y_err_neg: Some(vec![0.2; 6]),
+                y_err_pos: Some(vec![0.2; 6]),
+            });
+        }
+        let (x0, x1, _, _) =
+            crate::figure::compute_axis_bounds(fig.current()).expect("bounds");
+        assert!(1.0 - half >= x0 - 1e-12 && 6.0 + half <= x1 + 1e-12);
+        let div = render_figure_plotly_div(&fig, "eb", Theme::default().colors());
+        let needle = format!("range: [{}, {}], autorange: false", x0, x1);
+        assert!(
+            div.contains(&needle),
+            "HTML must pin padded x range so end caps stay inside; missing `{needle}` in:\n{div}"
+        );
+        assert!(div.contains("error_y"), "missing error_y");
+
+        // Explicit xlim wins — no padding beyond the user's window.
+        let mut fig2 = FigureState::new();
+        {
+            let sp = fig2.current_mut();
+            sp.xlim = (Some(1.0), Some(6.0));
+            sp.series.push(Series {
+                label: "eb".into(),
+                x_data: x,
+                y_data: vec![1.0, 2.0, 1.5, 2.5, 2.0, 2.2],
+                color: SeriesColor::Blue,
+                style: LineStyle::Solid,
+                kind: PlotKind::ErrorBar,
+                y_err_neg: Some(vec![0.2; 6]),
+                y_err_pos: Some(vec![0.2; 6]),
+            });
+        }
+        let div2 = render_figure_plotly_div(&fig2, "eb", Theme::default().colors());
+        assert!(
+            div2.contains("range: [1, 6], autorange: false")
+                || div2.contains("range: [1.0, 6.0], autorange: false"),
+            "explicit xlim must win; got:\n{div2}"
         );
     }
 
@@ -1236,6 +1353,8 @@ mod tests {
             color: SeriesColor::Cyan,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
 
         let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
@@ -1263,6 +1382,8 @@ mod tests {
             color: SeriesColor::Cyan,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
         let div2 = render_figure_plotly_div(&fig2, "plot", Theme::default().colors());
         assert!(
@@ -1290,6 +1411,8 @@ mod tests {
                 color: SeriesColor::Cyan,
                 style: LineStyle::Solid,
                 kind: PlotKind::Line,
+                y_err_neg: None,
+                y_err_pos: None,
             });
         }
         let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
@@ -1324,6 +1447,8 @@ mod tests {
             color: SeriesColor::Cyan,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
         let theme = Theme::default().colors();
         let div = render_figure_plotly_div(&fig, "plot", theme);
@@ -1421,6 +1546,8 @@ mod tests {
             color: SeriesColor::Cyan,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         }
     }
 
@@ -1535,6 +1662,8 @@ mod tests {
             color: SeriesColor::Red,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
         let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
         assert_eq!(div.matches(r#"type: "scatter""#).count(), 2, "{div}");

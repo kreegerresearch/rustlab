@@ -237,6 +237,39 @@ pub(crate) fn draw_subplots(
                 })
                 .collect();
 
+            // Flattened whisker+cap polylines with null breaks as repeated
+            // endpoints so braille lines still read as separate segments.
+            let errorbar_points: Vec<Vec<(f64, f64)>> = sp
+                .series
+                .iter()
+                .map(|s| {
+                    if s.kind == PlotKind::ErrorBar {
+                        let neg = s.y_err_neg.as_deref().unwrap_or(&[]);
+                        let pos = s.y_err_pos.as_deref().unwrap_or(&[]);
+                        let mut pts = Vec::new();
+                        for seg in crate::errorbar::polylines(&s.x_data, &s.y_data, neg, pos) {
+                            if let Some(&(x0, y0)) = seg.first() {
+                                if !pts.is_empty() {
+                                    // Break the polyline between segments.
+                                    pts.push((x0, y0));
+                                }
+                                pts.extend(seg.iter().copied());
+                            }
+                        }
+                        // Centre line on top of the whiskers.
+                        pts.extend(
+                            s.x_data
+                                .iter()
+                                .copied()
+                                .zip(s.y_data.iter().copied()),
+                        );
+                        pts
+                    } else {
+                        vec![]
+                    }
+                })
+                .collect();
+
             // Count bar series for grouped offset
             let bar_series_count = sp.series.iter().filter(|s| s.kind == PlotKind::Bar).count();
             let mut bar_series_idx = 0usize;
@@ -380,6 +413,23 @@ pub(crate) fn draw_subplots(
                             }
                             datasets.push(d);
                         }
+                    }
+                    PlotKind::ErrorBar => {
+                        datasets.push(
+                            Dataset::default()
+                                .name(s.label.as_str())
+                                .marker(symbols::Marker::Braille)
+                                .graph_type(GraphType::Line)
+                                .style(Style::default().fg(rcolor))
+                                .data(&errorbar_points[i]),
+                        );
+                        datasets.push(
+                            Dataset::default()
+                                .marker(symbols::Marker::Dot)
+                                .graph_type(GraphType::Scatter)
+                                .style(Style::default().fg(rcolor))
+                                .data(&series_points[i]),
+                        );
                     }
                 }
             }
@@ -872,6 +922,8 @@ fn push_line_series(
             color,
             style,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
     });
 }
@@ -903,6 +955,8 @@ fn push_stem_series(
             color,
             style: LineStyle::Solid,
             kind: PlotKind::Stem,
+            y_err_neg: None,
+            y_err_pos: None,
         });
     });
 }
@@ -954,6 +1008,8 @@ pub fn push_xy_lines(
                 color: c,
                 style: style.clone(),
                 kind: kind.clone(),
+                y_err_neg: None,
+                y_err_pos: None,
             });
         }
     });
@@ -992,6 +1048,8 @@ pub fn push_xy_bar(x: Vec<f64>, y: Vec<f64>, label: &str, title: &str, color: Op
             color,
             style: LineStyle::Solid,
             kind: PlotKind::Bar,
+            y_err_neg: None,
+            y_err_pos: None,
         });
     });
 }
@@ -1024,6 +1082,45 @@ pub fn push_xy_scatter(
             color,
             style: LineStyle::Solid,
             kind: PlotKind::Scatter,
+            y_err_neg: None,
+            y_err_pos: None,
+        });
+    });
+}
+
+/// Push an error-bar series: centre line plus vertical whiskers with caps.
+pub fn push_xy_errorbar(
+    x: Vec<f64>,
+    y: Vec<f64>,
+    neg: Vec<f64>,
+    pos: Vec<f64>,
+    label: &str,
+    title: &str,
+    color: Option<SeriesColor>,
+    style: LineStyle,
+) {
+    FIGURE.with(|fig| {
+        let mut fig = fig.borrow_mut();
+        if !fig.hold {
+            let sp = fig.current_mut();
+            sp.series.clear();
+            sp.leave_smith();
+            sp.title.clear();
+        }
+        let color = color.unwrap_or_else(|| fig.next_color());
+        let sp = fig.current_mut();
+        if !title.is_empty() && sp.title.is_empty() {
+            sp.title = title.to_string();
+        }
+        sp.series.push(crate::figure::Series {
+            label: label.to_string(),
+            x_data: x,
+            y_data: y,
+            color,
+            style,
+            kind: PlotKind::ErrorBar,
+            y_err_neg: Some(neg),
+            y_err_pos: Some(pos),
         });
     });
 }
@@ -1074,6 +1171,8 @@ pub fn plot_complex(data: &CVector, title: &str) -> Result<(), PlotError> {
             color: SeriesColor::Blue,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
         sp.series.push(crate::figure::Series {
             label: "real".to_string(),
@@ -1082,6 +1181,8 @@ pub fn plot_complex(data: &CVector, title: &str) -> Result<(), PlotError> {
             color: SeriesColor::Green,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
     });
     render_figure_terminal()
@@ -1134,6 +1235,8 @@ pub fn plot_db(freqs: &RVector, h: &CVector, title: &str) -> Result<(), PlotErro
             color,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
     });
     render_figure_terminal()
@@ -1184,6 +1287,8 @@ pub fn plot_histogram(data: &RVector, n_bins: usize, title: &str) -> Result<(), 
             color,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
     });
     render_figure_terminal()
@@ -1450,6 +1555,8 @@ mod tests {
                 color,
                 style: LineStyle::Solid,
                 kind: PlotKind::Line,
+                y_err_neg: None,
+                y_err_pos: None,
             });
         });
         assert_eq!(figure_title(), "dB Response");

@@ -2409,6 +2409,8 @@ mod tests {
             color: SeriesColor::Blue,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
         let dir = std::env::temp_dir().join(format!("rl_cell_plot_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -2951,6 +2953,8 @@ A2
             color: SeriesColor::Blue,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
         let dir = std::env::temp_dir().join(format!("rl_grid_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

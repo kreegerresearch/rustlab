@@ -5,6 +5,7 @@ pub mod contrast;
 #[cfg(any(feature = "viewer", test))]
 pub(crate) mod decimate;
 pub mod error;
+pub mod errorbar;
 pub mod figure;
 pub mod file;
 pub mod font;
@@ -30,9 +31,9 @@ pub use animation::{
     write_animation_gif, NotebookAnimation, NotebookAnimationFormat,
 };
 pub use ascii::{
-    imagesc_terminal, plot_complex, plot_db, plot_histogram, plot_real, push_xy_bar, push_xy_line,
-    push_xy_lines, push_xy_scatter, push_xy_stem, render_figure_terminal, render_heatmap_tui,
-    render_image_tui, stem_real, surf_terminal,
+    imagesc_terminal, plot_complex, plot_db, plot_histogram, plot_real, push_xy_bar,
+    push_xy_errorbar, push_xy_line, push_xy_lines, push_xy_scatter, push_xy_stem,
+    render_figure_terminal, render_heatmap_tui, render_image_tui, stem_real, surf_terminal,
 };
 pub use error::PlotError;
 pub use figure::{

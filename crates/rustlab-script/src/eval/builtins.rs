@@ -26,8 +26,8 @@ use rustlab_dsp::{
 };
 use rustlab_plot::{
     colormap_rgb, compute_histogram, db_clip, histogram_matrix, imagesc_terminal, plot_db,
-    plot_histogram, push_xy_bar, push_xy_line, push_xy_lines, push_xy_scatter, push_xy_stem,
-    render_figure_file, render_figure_terminal, render_heatmap_tui, render_image_tui,
+    plot_histogram, push_xy_bar, push_xy_errorbar, push_xy_line, push_xy_lines, push_xy_scatter,
+    push_xy_stem, render_figure_file, render_figure_terminal, render_heatmap_tui, render_image_tui,
     surf_terminal, sync_figure_outputs, HeatmapData, HeatmapKind, LineStyle, LiveFigure, LivePlot,
     SeriesColor, FIGURE,
 };
@@ -263,6 +263,7 @@ impl BuiltinRegistry {
         r.register("dbquit", builtin_line_io_unreachable);
         r.register("plot", builtin_plot);
         r.register("stem", builtin_stem);
+        r.register("errorbar", builtin_errorbar);
         r.register("plotdb", builtin_plotdb);
         r.register("savefig", builtin_savefig);
         r.register("frame", builtin_frame);
@@ -6473,6 +6474,8 @@ fn plot_multiple_pairs(args: &[Value]) -> Result<Option<()>, ScriptError> {
                 } else {
                     rustlab_plot::PlotKind::Line
                 },
+                y_err_neg: None,
+                y_err_pos: None,
             });
         }
     });
@@ -6716,6 +6719,8 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value, ScriptError> {
                         color: mag_color,
                         style: opts.style.clone(),
                         kind: rustlab_plot::PlotKind::Line,
+                        y_err_neg: None,
+                        y_err_pos: None,
                     });
                     sp.series.push(rustlab_plot::Series {
                         label: "real".to_string(),
@@ -6724,6 +6729,8 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value, ScriptError> {
                         color: SeriesColor::Green,
                         style: opts.style.clone(),
                         kind: rustlab_plot::PlotKind::Line,
+                        y_err_neg: None,
+                        y_err_pos: None,
                     });
                 });
                 finish_plot(render_figure_terminal())
@@ -6791,6 +6798,141 @@ fn builtin_stem(args: Vec<Value>) -> Result<Value, ScriptError> {
             )))
         }
     }
+    finish_plot(render_figure_terminal())?;
+    sync_figure_outputs();
+    Ok(Value::None)
+}
+
+/// Real vector samples for `errorbar` arguments (row- or column-shaped).
+fn errorbar_real_vec(name: &str, v: &Value) -> Result<Vec<f64>, ScriptError> {
+    match v {
+        Value::Vector(a) => Ok(a.iter().map(|c| c.re).collect()),
+        Value::Matrix(m) if m.nrows() == 1 || m.ncols() == 1 => {
+            Ok(m.iter().map(|c| c.re).collect())
+        }
+        Value::Scalar(n) => Ok(vec![*n]),
+        Value::Complex(z) => Ok(vec![z.re]),
+        other => Err(ScriptError::type_err(format!(
+            "errorbar: {name} must be a real vector, got {}",
+            other.type_name()
+        ))),
+    }
+}
+
+fn builtin_errorbar(args: Vec<Value>) -> Result<Value, ScriptError> {
+    if args.is_empty() {
+        return Err(ScriptError::arg_count("errorbar".to_string(), 2, 0));
+    }
+    let mut args = args;
+    flatten_column_matrix_args(&mut args);
+
+    // Leading numeric args are data; the rest are style / key-value / title
+    // (same split as MATLAB: a trailing string is style or title, not data).
+    let mut n_data = 0usize;
+    while n_data < args.len() {
+        match &args[n_data] {
+            Value::Vector(_) | Value::Matrix(_) | Value::Scalar(_) | Value::Complex(_) => {
+                n_data += 1;
+            }
+            _ => break,
+        }
+    }
+    if n_data < 2 {
+        return Err(ScriptError::type_err(
+            "errorbar: need at least y and e (or x, y, e)".to_string(),
+        ));
+    }
+    if n_data > 4 {
+        return Err(ScriptError::type_err(
+            "errorbar: too many data arguments (use errorbar(y,e), errorbar(x,y,e), or errorbar(x,y,neg,pos))"
+                .to_string(),
+        ));
+    }
+
+    // MATLAB LineSpec (`"r--"`, `"bo"`) may lead the trailing args — same
+    // grammar as `plot(x, y, LineSpec, Name, Value, ...)`.
+    let mut rem = &args[n_data..];
+    let mut line_color = None;
+    let mut line_style = None;
+    if let Some(Ok(s)) = rem.first().map(|v| v.to_str()) {
+        if let Some(spec) = parse_line_spec(&s) {
+            line_color = spec.color;
+            line_style = spec.style;
+            rem = &rem[1..];
+        }
+    }
+    let (mut opts, title) = parse_trailing_plot_args("errorbar", rem);
+    if opts.color.is_none() {
+        opts.color = line_color;
+    }
+    if let Some(ls) = line_style {
+        // LineSpec wins over the PlotOpts default Solid when no "style" key
+        // was set; named "style", value still overrides via parse_plot_opts.
+        if opts.style == LineStyle::Solid {
+            opts.style = ls;
+        }
+    }
+    let label = opts.label.as_deref().unwrap_or("").to_string();
+    let style = opts.style.clone();
+
+    let (x, y, neg, pos) = match n_data {
+        2 => {
+            let y = errorbar_real_vec("y", &args[0])?;
+            let e = errorbar_real_vec("e", &args[1])?;
+            if y.len() != e.len() {
+                return Err(ScriptError::type_err(format!(
+                    "errorbar: y length ({}) must match e length ({})",
+                    y.len(),
+                    e.len()
+                )));
+            }
+            let x: Vec<f64> = (0..y.len()).map(|i| i as f64).collect();
+            let e = e.iter().map(|v| v.abs()).collect::<Vec<_>>();
+            (x, y, e.clone(), e)
+        }
+        3 => {
+            let x = errorbar_real_vec("x", &args[0])?;
+            let y = errorbar_real_vec("y", &args[1])?;
+            let e = errorbar_real_vec("e", &args[2])?;
+            if x.len() != y.len() || y.len() != e.len() {
+                return Err(ScriptError::type_err(format!(
+                    "errorbar: x, y, and e lengths must match (got {}, {}, {})",
+                    x.len(),
+                    y.len(),
+                    e.len()
+                )));
+            }
+            let e = e.iter().map(|v| v.abs()).collect::<Vec<_>>();
+            (x, y, e.clone(), e)
+        }
+        4 => {
+            let x = errorbar_real_vec("x", &args[0])?;
+            let y = errorbar_real_vec("y", &args[1])?;
+            let neg = errorbar_real_vec("neg", &args[2])?;
+            let pos = errorbar_real_vec("pos", &args[3])?;
+            if x.len() != y.len() || y.len() != neg.len() || y.len() != pos.len() {
+                return Err(ScriptError::type_err(format!(
+                    "errorbar: x, y, neg, and pos lengths must match (got {}, {}, {}, {})",
+                    x.len(),
+                    y.len(),
+                    neg.len(),
+                    pos.len()
+                )));
+            }
+            let neg = neg.iter().map(|v| v.abs()).collect();
+            let pos = pos.iter().map(|v| v.abs()).collect();
+            (x, y, neg, pos)
+        }
+        _ => unreachable!(),
+    };
+
+    if y.is_empty() {
+        return Err(ScriptError::type_err(
+            "errorbar: empty data".to_string(),
+        ));
+    }
+
+    push_xy_errorbar(x, y, neg, pos, &label, &title, opts.color, style);
     finish_plot(render_figure_terminal())?;
     sync_figure_outputs();
     Ok(Value::None)
@@ -7030,6 +7172,8 @@ fn builtin_hline(args: Vec<Value>) -> Result<Value, ScriptError> {
                 color: c,
                 style: LineStyle::Dashed,
                 kind: rustlab_plot::PlotKind::Line,
+                y_err_neg: None,
+                y_err_pos: None,
             });
         }
     });
@@ -13910,6 +14054,8 @@ fn builtin_bar(args: Vec<Value>) -> Result<Value, ScriptError> {
                 color,
                 style: LineStyle::Solid,
                 kind: rustlab_plot::PlotKind::Bar,
+                y_err_neg: None,
+                y_err_pos: None,
             });
         });
         finish_plot(render_figure_terminal())?;
@@ -13954,6 +14100,8 @@ fn builtin_bar(args: Vec<Value>) -> Result<Value, ScriptError> {
                     color,
                     style: LineStyle::Solid,
                     kind: rustlab_plot::PlotKind::Bar,
+                    y_err_neg: None,
+                    y_err_pos: None,
                 });
             }
         });

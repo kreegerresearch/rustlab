@@ -43,9 +43,9 @@ use std::collections::BTreeSet;
 /// - File I/O: `audio_play/read/write`, `fclose`/`fopen`/`fread`/`fwrite`,
 ///   `load`, `readmatrix`, `save`
 /// - TTY side effects: `disp`, `fprintf`, `print`, `printf`
-/// - Plotting (every call mutates plot thread-locals): `bar`, `figure`,
-///   `grid`, `hold`, `legend`, `plot`, `scatter`, `stem`, `subplot`,
-///   `title`, `xlabel`, `ylabel`
+/// - Plotting (every call mutates plot thread-locals): `bar`, `errorbar`,
+///   `figure`, `grid`, `hold`, `legend`, `plot`, `scatter`, `stem`,
+///   `subplot`, `title`, `xlabel`, `ylabel`
 /// - Notebook widget read (out-of-band server state): `widget`
 pub const IMPURE_BUILTINS: &[&str] = &[
     "audio_play",
@@ -56,6 +56,7 @@ pub const IMPURE_BUILTINS: &[&str] = &[
     "dbcont",
     "dbquit",
     "disp",
+    "errorbar",
     "fclose",
     "fgetl",
     "figure",

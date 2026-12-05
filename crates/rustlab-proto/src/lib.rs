@@ -127,6 +127,12 @@ pub struct WireSeries {
     /// Categorical x-axis tick labels (e.g. for bar charts with string categories).
     #[serde(default)]
     pub x_labels: Option<Vec<String>>,
+    /// Lower vertical error lengths (`y − neg`). Absent / empty = no whiskers.
+    #[serde(default)]
+    pub y_err_neg: Option<Vec<f64>>,
+    /// Upper vertical error lengths (`y + pos`).
+    #[serde(default)]
+    pub y_err_pos: Option<Vec<f64>>,
 }
 
 /// Color on the wire.
@@ -150,6 +156,7 @@ pub enum WirePlotKind {
     Stem,
     Bar,
     Scatter,
+    ErrorBar,
 }
 
 /// Pre-rendered heatmap image on the wire.
@@ -377,6 +384,8 @@ mod tests {
                 style: WireLineStyle::Solid,
                 kind: WirePlotKind::Line,
                 x_labels: None,
+                y_err_neg: None,
+                y_err_pos: None,
             }],
         };
         let mut buf = Vec::new();
@@ -433,6 +442,8 @@ mod tests {
                 style: WireLineStyle::Solid,
                 kind: WirePlotKind::Bar,
                 x_labels: Some(vec!["Jan".into(), "Feb".into(), "Mar".into()]),
+                y_err_neg: None,
+                y_err_pos: None,
             }],
         };
         let mut buf = Vec::new();
@@ -464,6 +475,8 @@ mod tests {
                 style: WireLineStyle::Solid,
                 kind: WirePlotKind::Line,
                 x_labels: None,
+                y_err_neg: None,
+                y_err_pos: None,
             }],
         };
         let mut buf = Vec::new();
@@ -712,6 +725,8 @@ mod tests {
                 style: WireLineStyle::Dashed,
                 kind: WirePlotKind::Scatter,
                 x_labels: None,
+                y_err_neg: None,
+                y_err_pos: None,
             }],
         };
         let mut buf = Vec::new();
@@ -793,6 +808,8 @@ mod tests {
                 style: WireLineStyle::Solid,
                 kind: WirePlotKind::Line,
                 x_labels: None,
+                y_err_neg: None,
+                y_err_pos: None,
             }],
         };
         let mut buf = Vec::new();
