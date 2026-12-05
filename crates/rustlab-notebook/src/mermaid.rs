@@ -34,13 +34,15 @@ use rustlab_plot::theme::ThemeColors;
 
 /// Part of every cache key. Bump it when the SVG post-processing or the
 /// gantt layout knobs change, so an old cache entry is not reused.
-const CACHE_VERSION: &[u8] = b"rustlab-mermaid-gantt-3\0";
+const CACHE_VERSION: &[u8] = b"rustlab-mermaid-gantt-4\0";
 
 /// Gantt task labels wrap at this many characters. The upstream default
 /// (22) forces long names onto several lines while row height stays one
-/// line, so labels collide. 56 keeps a typical descriptive name on one
-/// line without making the left gutter enormous.
-const GANTT_MAX_LABEL_WIDTH_CHARS: usize = 56;
+/// line, so labels collide. 120 keeps a long descriptive name on one
+/// line under both real fonts and the renderer's fallback metrics
+/// (CI hosts without Inter were wrapping at 56). HTML scrolls
+/// horizontally so a wider left gutter is fine.
+const GANTT_MAX_LABEL_WIDTH_CHARS: usize = 120;
 
 /// Gantt font size (px). Upstream `Theme::modern` uses 14; task / tick
 /// fonts are 0.85× / 0.8× of that, and the chart width is `font_size × 26`.
@@ -210,6 +212,9 @@ pub fn render_options(source: &str, colors: &ThemeColors) -> RenderOptions {
         // readable on both light and dark page backgrounds.
         theme.primary_border_color = colors.accent_primary.to_string();
         layout.max_label_width_chars = GANTT_MAX_LABEL_WIDTH_CHARS;
+        // Deterministic wrap / gutter across CI hosts: do not depend on
+        // whichever system font fontdb picks for "Inter, …".
+        layout.fast_text_metrics = true;
     }
     RenderOptions { theme, layout }
 }
@@ -648,21 +653,55 @@ mod tests {
         assert_eq!(opts.layout.max_label_width_chars, GANTT_MAX_LABEL_WIDTH_CHARS);
         assert!((opts.theme.font_size - GANTT_FONT_SIZE).abs() < f32::EPSILON);
         assert_eq!(opts.theme.primary_border_color, mocha().accent_primary);
+        assert!(
+            opts.layout.fast_text_metrics,
+            "gantt must use fast text metrics for host-independent wrapping"
+        );
         // Non-gantt keeps the flowchart defaults.
         let flow = render_options(FLOW, mocha());
         assert_eq!(flow.layout.max_label_width_chars, 22);
         assert_eq!(flow.theme.primary_border_color, mocha().border_subtle);
+        assert!(!flow.layout.fast_text_metrics);
     }
 
     #[test]
     fn gantt_long_label_stays_one_line_on_mocha() {
         let dir = tmp_dir("gantt-long");
         let svg = render_to_svg_string(GANTT_LONG, &dir, mocha()).unwrap();
-        // The long name must appear as a single unbroken text run (no wrap
-        // that would collide with the next row).
+        let label = "Very long task name that describes the entire subsystem integration";
+        // Contiguous in the SVG source: not split across <tspan> elements.
         assert!(
-            svg.contains("Very long task name that describes the entire subsystem integration"),
+            svg.contains(label),
             "long label missing or split across elements"
+        );
+        let tspan_hits: Vec<&str> = svg
+            .split("<tspan ")
+            .skip(1)
+            .filter(|chunk| chunk.contains("Very long") || chunk.contains("subsystem"))
+            .collect();
+        assert_eq!(
+            tspan_hits.len(),
+            1,
+            "long label must be a single tspan, got {}",
+            tspan_hits.len()
+        );
+        // Task-column labels (same x as the long name) must stay one row
+        // apart. Section labels share a row with the first task at a
+        // different x, so they are excluded.
+        let task_ys = gantt_task_column_ys(&svg, label);
+        assert!(
+            task_ys.len() >= 2,
+            "expected several task-column labels, got {}",
+            task_ys.len()
+        );
+        let min_gap = task_ys
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(f64::INFINITY, f64::min);
+        // Row height is ~1.5 × font_size (16) = 24; allow a little slack.
+        assert!(
+            min_gap >= 20.0,
+            "task-column y gap {min_gap:.1} too small — labels likely overlapping"
         );
         // Task / tick fonts scale from GANTT_FONT_SIZE (0.85× / 0.8×).
         assert!(
@@ -670,6 +709,57 @@ mod tests {
             "expected title/base font 16, got SVG without it"
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Y coordinates of task-column labels: start-anchored `<text>` whose `x`
+    /// matches the long task name's column (within 1 px).
+    fn gantt_task_column_ys(svg: &str, long_label: &str) -> Vec<f64> {
+        // Locate the column x from the long label, then collect every
+        // start-anchored label on that column.
+        let mut column_x: Option<f64> = None;
+        let mut rest = svg;
+        while let Some(i) = rest.find("<text ") {
+            let tag_end = match rest[i..].find('>') {
+                Some(e) => i + e,
+                None => break,
+            };
+            let tag = &rest[i..=tag_end];
+            let after = &rest[tag_end + 1..];
+            let content_end = after.find("</text>").unwrap_or(0);
+            let content = &after[..content_end];
+            rest = &after[content_end..];
+            if content.contains(long_label) {
+                column_x = attr(tag, "x").and_then(|s| s.parse().ok());
+                break;
+            }
+        }
+        let Some(col) = column_x else {
+            return Vec::new();
+        };
+        let mut ys: Vec<f64> = Vec::new();
+        let mut rest = svg;
+        while let Some(i) = rest.find("<text ") {
+            let tag_end = match rest[i..].find('>') {
+                Some(e) => i + e,
+                None => break,
+            };
+            let tag = &rest[i..=tag_end];
+            rest = &rest[tag_end + 1..];
+            if !tag.contains("text-anchor=\"start\"") {
+                continue;
+            }
+            let Some(x) = attr(tag, "x").and_then(|s| s.parse::<f64>().ok()) else {
+                continue;
+            };
+            if (x - col).abs() > 1.0 {
+                continue;
+            }
+            if let Some(y) = attr(tag, "y").and_then(|s| s.parse().ok()) {
+                ys.push(y);
+            }
+        }
+        ys.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        ys
     }
 
     #[test]
