@@ -698,10 +698,10 @@ impl Value {
         Ok((a_exp, b_exp))
     }
 
-    /// Apply an elementwise op (Add / Sub / ElemMul / ElemDiv / ElemPow / Pow)
+    /// Apply an elementwise op (Add / Sub / ElemMul / ElemDiv / ElemPow)
     /// to two matrices, with implicit expansion. Real-real inputs collapse
     /// floating-point imag noise back to zero, matching the existing
-    /// matrix-matrix code path.
+    /// matrix-matrix code path. Bare `^` is matrix power — see `mpower`.
     fn elementwise_with_broadcast(a: &CMatrix, b: &CMatrix, op: BinOp) -> Result<CMatrix, String> {
         use BinOp::*;
         let (a_exp, b_exp) = Self::broadcast_pair(a, b)?;
@@ -718,7 +718,7 @@ impl Value {
                     .collect(),
             )
             .map_err(|e| e.to_string())?,
-            ElemPow | Pow => {
+            ElemPow => {
                 let rows = a_exp.nrows();
                 let cols = a_exp.ncols();
                 let data: Vec<C64> = a_exp
@@ -3109,8 +3109,33 @@ impl Value {
                     Self::elementwise_with_broadcast(a, b, op).map(|m| Value::Matrix(m.into()))
                 }
                 Div => super::linsys::mrdivide(Value::Matrix(a.clone()), Value::Matrix(b.clone())),
-                ElemPow | Pow => {
+                ElemPow => {
                     Self::elementwise_with_broadcast(a, b, op).map(|m| Value::Matrix(m.into()))
+                }
+                Pow => {
+                    // MATLAB mpower: both sides must be scalars (1×1 counts),
+                    // or one side is a square matrix and the other a scalar.
+                    // Two non-scalar matrices are an error — use .^.
+                    let (ar, ac) = (a.nrows(), a.ncols());
+                    let (br, bc) = (b.nrows(), b.ncols());
+                    if ar == 1 && ac == 1 && br == 1 && bc == 1 {
+                        let z = Self::pow_c64(a[[0, 0]], b[[0, 0]]);
+                        return Ok(Value::Matrix(Array2::from_elem((1, 1), z).into()));
+                    }
+                    if ar == 1 && ac == 1 {
+                        let base = a[[0, 0]];
+                        let m = super::mpower::scalar_matrix_power(base, &b)?;
+                        return Ok(Value::Matrix(m.into()));
+                    }
+                    if br == 1 && bc == 1 {
+                        let exp = b[[0, 0]];
+                        let m = super::mpower::matrix_power(&a, exp)?;
+                        return Ok(Value::Matrix(m.into()));
+                    }
+                    Err(
+                        "matrix power ^ requires a scalar exponent (or a scalar base); use .^ for element-wise power"
+                            .into(),
+                    )
                 }
                 _ => unreachable!(),
             },
@@ -3145,7 +3170,7 @@ impl Value {
                         Ok(Value::Matrix(Array2::from_shape_vec((nrows, ncols), data)
                             .map_err(|e| e.to_string())?.into()))
                     }
-                    Add | Sub | ElemMul | ElemDiv | ElemPow | Pow => {
+                    Add | Sub | ElemMul | ElemDiv | ElemPow => {
                         if let Some(y) = Self::column_elem(m, v, op, true) {
                             return y;
                         }
@@ -3154,6 +3179,10 @@ impl Value {
                         let v_row = Self::vector_to_row_matrix(v);
                         Self::elementwise_with_broadcast(m, &v_row, op).map(|m| Value::Matrix(m.into()))
                     }
+                    Pow => Err(
+                        "matrix power ^ requires a scalar exponent; use .^ for element-wise power"
+                            .into(),
+                    ),
                     Div => super::linsys::mrdivide(Value::Matrix(m.clone()), Value::Vector(v.clone())),
                     _ => Err(format!(
                         "operator {:?} not defined for matrix and vector; use .* ./ .^ for element-wise ops",
@@ -3186,7 +3215,7 @@ impl Value {
                             Ok(Value::Vector(result.into()))
                         }
                     }
-                    Add | Sub | ElemMul | ElemDiv | ElemPow | Pow => {
+                    Add | Sub | ElemMul | ElemDiv | ElemPow => {
                         if let Some(y) = Self::column_elem(m, v, op, false) {
                             return y;
                         }
@@ -3195,6 +3224,10 @@ impl Value {
                         let v_row = Self::vector_to_row_matrix(v);
                         Self::elementwise_with_broadcast(&v_row, m, op).map(|m| Value::Matrix(m.into()))
                     }
+                    Pow => Err(
+                        "matrix power ^ requires a scalar base or exponent; use .^ for element-wise power"
+                            .into(),
+                    ),
                     Div => super::linsys::mrdivide(Value::Vector(v.clone()), Value::Matrix(m.clone())),
                     _ => Err(format!(
                         "operator {:?} not defined for vector and matrix; use .* ./ .^ for element-wise ops",
@@ -3213,6 +3246,10 @@ impl Value {
                     Value::Matrix(m) => m,
                     _ => unreachable!(),
                 };
+                if op == Pow {
+                    let m = super::mpower::scalar_matrix_power(scalar, &mat)?;
+                    return Ok(Value::Matrix(m.into()));
+                }
                 let rows = mat.nrows();
                 let cols = mat.ncols();
                 let data: Vec<C64> = mat
@@ -3222,7 +3259,7 @@ impl Value {
                         Sub => scalar - x,
                         Mul | ElemMul => scalar * x,
                         Div | ElemDiv => Self::div_c64(scalar, x),
-                        Pow | ElemPow => Self::pow_c64(scalar, x),
+                        ElemPow => Self::pow_c64(scalar, x),
                         _ => unreachable!(),
                     })
                     .collect();
@@ -3242,6 +3279,10 @@ impl Value {
                     _ => unreachable!(),
                 };
                 let scalar = Self::promote_to_complex(rhs)?;
+                if op == Pow {
+                    let m = super::mpower::matrix_power(&mat, scalar)?;
+                    return Ok(Value::Matrix(m.into()));
+                }
                 let rows = mat.nrows();
                 let cols = mat.ncols();
                 let data: Vec<C64> = mat
@@ -3251,7 +3292,7 @@ impl Value {
                         Sub => x - scalar,
                         Mul | ElemMul => x * scalar,
                         Div | ElemDiv => Self::div_c64(x, scalar),
-                        Pow | ElemPow => Self::pow_c64(x, scalar),
+                        ElemPow => Self::pow_c64(x, scalar),
                         _ => unreachable!(),
                     })
                     .collect();

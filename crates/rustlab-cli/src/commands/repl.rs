@@ -174,6 +174,8 @@ pub const HELP: &[HelpEntry] = &[
         detail: "inv(M)  — Gauss-Jordan with partial pivoting\n  Errors when a pivot is numerically zero relative to the largest entry\n  (eps · n · scale), or when an entry is NaN or Inf.\n  A well-conditioned matrix with tiny entries, such as 1e-16*eye(n), inverts." },
     HelpEntry { name: "expm",     brief: "Matrix exponential  e^M",
         detail: "expm(M)  — scaling-and-squaring with a [6/6] Padé approximant\n  Used for time evolution: expm(-j*H*t)" },
+    HelpEntry { name: "^", brief: "Matrix power (mpower) on a square matrix",
+        detail: "A^k            — MATLAB mpower for square A (since 0.3.111)\nA.^k           — element-wise power (unchanged)\n2^A            — scalar^matrix via eigendecomposition\n\n  Integer k ≥ 0: exponentiation by squaring (A^0 = I).\n  Negative integer: inv(A)^|k| (errors if A is singular).\n  Non-integer k: V * diag(lambda.^k) * inv(V).\n  Non-square A with ^ is an error — use .^.\n  Scalar and vector ^ stay element-wise.\n\nExample:\n  A = [1, 2; 3, 4]; A^2    % [7, 10; 15, 22]  (= A*A)\n  A.^2                     % [1, 4; 9, 16]" },
     HelpEntry { name: "linsolve", brief: "Solve the linear system  A*x = b",
         detail: "linsolve(A, b)  — A must be square. Same solve as A \\ b.\n  A vector b is a column. A dense solution is n×1.\n  A singular A warns and returns the LU result.\n  Square sparse A uses the sparse solver (as A \\ b; also n×1).\n\nExample:\n  x = linsolve([2, 1; 1, 3], [5, 10])    % [1; 3]" },
     HelpEntry { name: "mldivide", brief: "Left division  A\\b",
@@ -1594,7 +1596,8 @@ pub static CATEGORIES: &[CategoryRow] = &[
         toolbox: "linalg",
         subcategory: "Solvers",
         names: &[
-            "det", "inv", "pinv", "expm", "linsolve", "mldivide", "mrdivide", "roots", "fzero",
+            "det", "inv", "pinv", "expm", "^", "linsolve", "mldivide", "mrdivide", "roots",
+            "fzero",
         ],
     },
     CategoryRow {
@@ -2168,6 +2171,7 @@ mod help_coverage_tests {
     /// of the registry. The rest are language keywords, constants, and REPL
     /// topics. A new HELP name must be a registered builtin or added here.
     const HELP_NOT_REGISTERED: &[&str] = &[
+        "^",
         "Inf",
         "NaN",
         "arrayfun",
