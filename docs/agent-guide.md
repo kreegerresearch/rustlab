@@ -379,7 +379,7 @@ All function names below are in `docs/quickref.md` with one-line descriptions; f
 | FFT & spectral | `fft ifft fftshift fftfreq spectrum pwelch stft spectrogram cwt waterfall` + `*_stream` variants | `examples/spectral/` |
 | FIR/IIR filters | `fir_lowpass/_highpass/_bandpass` (+`_kaiser`), `fir_notch firpm firpmq freqz filter filtfilt convolve upfirdn window` | `examples/dsp/` |
 | Fixed-point | `qfmt quantize qadd qmul qconv snr` | `examples/dsp/fixed_point.rlab` |
-| Control systems | `tf ss pole zero bode nyquist step margin rlocus lqr care dare place lyap gram ctrb obsv rk4 freqresp` | `examples/controls/` |
+| Control systems | `tf ss pole zero bode nyquist step margin rlocus lqr dlqr care dare place lyap gram ctrb obsv rk4 freqresp` | `examples/controls/` |
 | RF / S-parameters | `sparameters sij s2z/s2y/s2t/s2abcd cascade deembed newref smith rfplot vswr stabilityk gainmax` | `examples/rf/` |
 | ML activations | `softmax relu gelu layernorm` | `examples/math/` |
 | Vector calculus / PDE | `gradient divergence curl` (+ `*3` 3-D forms), `rect_mask disk_mask polygon_mask ij2k k2ij` | `examples/pde/` |

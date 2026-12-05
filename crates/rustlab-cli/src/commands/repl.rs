@@ -469,8 +469,10 @@ pub const HELP: &[HelpEntry] = &[
         detail: "step(G)              — plot unit step response\n[y, t] = step(G)     — return output and time vectors\n[y, t] = step(G, tf) — specify final time\n\nExample:\n  G = tf([10], [1, 2, 10])\n  step(G)\n  [y, t] = step(G, 5)" },
     HelpEntry { name: "margin", brief: "Gain and phase margins",
         detail: "[Gm, Pm, Wcg, Wcp] = margin(G)\n  Gm  — gain margin (linear ratio)\n  Pm  — phase margin (degrees)\n  Wcg — gain crossover frequency (rad/s)\n  Wcp — phase crossover frequency (rad/s)\n\nExample:\n  G = tf([10], [1, 2, 10])\n  [Gm, Pm, Wcg, Wcp] = margin(G)" },
-    HelpEntry { name: "lqr", brief: "Linear-Quadratic Regulator design",
-        detail: "[K, S, e] = lqr(sys, Q, R)\n  sys — state-space system (from ss())\n  Q   — state weighting matrix (n×n, positive semi-definite)\n  R   — input weighting matrix (m×m, positive definite)\n  K   — optimal gain matrix\n  S   — Riccati solution (cost matrix)\n  e   — closed-loop eigenvalues\n\nSolves the continuous-time algebraic Riccati equation (CARE).\n\nExample:\n  sys = ss(tf([1], [1, 0, 0]))   % double integrator\n  [K, S, e] = lqr(sys, eye(2), 1)" },
+    HelpEntry { name: "lqr", brief: "Continuous Linear-Quadratic Regulator design",
+        detail: "[K, S, P] = lqr(A, B, Q, R)\n[K, S, P] = lqr(A, B, Q, R, N)\n[K, S, P] = lqr(sys, Q, R[, N])\n  A,B / sys — plant (matrices or ss())\n  Q   — state weight (n×n, PSD)\n  R   — input weight (m×m, positive definite)\n  N   — optional cross term (n×m)\n  K   — gain with u = -K*x\n  S   — CARE solution\n  P   — eig(A - B*K)\n\nExample:\n  [K, S, P] = lqr([0,1;0,0], [0;1], eye(2), 1)" },
+    HelpEntry { name: "dlqr", brief: "Discrete Linear-Quadratic Regulator design",
+        detail: "[K, S, P] = dlqr(A, B, Q, R)\n[K, S, P] = dlqr(A, B, Q, R, N)\n  A,B — discrete plant matrices\n  Q,R — state / input weights (R positive definite)\n  N   — optional cross term\n  K   — gain with u = -K*x\n  S   — DARE solution\n  P   — eig(A - B*K)\n\nExample:\n  Ts = 0.1; A = [1,Ts;0,1]; B = [0.5*Ts^2; Ts];\n  [K, S, P] = dlqr(A, B, eye(2), 1)" },
     HelpEntry { name: "rlocus", brief: "Root locus plot",
         detail: "rlocus(G)  — plot closed-loop pole trajectories as loop gain K sweeps 0 → ∞\n\nEach coloured path shows where one pole moves as K increases.\nOpen-loop poles are the starting points (K=0).\n\nExample:\n  s = tf(\"s\")\n  G = 1 / (s * (s + 1))\n  rlocus(G)" },
     // S-parameters (RF Toolbox — Phase 1)
@@ -1596,8 +1598,7 @@ pub static CATEGORIES: &[CategoryRow] = &[
         toolbox: "linalg",
         subcategory: "Solvers",
         names: &[
-            "det", "inv", "pinv", "expm", "^", "linsolve", "mldivide", "mrdivide", "roots",
-            "fzero",
+            "det", "inv", "pinv", "expm", "^", "linsolve", "mldivide", "mrdivide", "roots", "fzero",
         ],
     },
     CategoryRow {
@@ -1778,7 +1779,7 @@ pub static CATEGORIES: &[CategoryRow] = &[
     CategoryRow {
         toolbox: "controls",
         subcategory: "Design",
-        names: &["lqr", "place", "care", "dare", "lyap", "gram"],
+        names: &["lqr", "dlqr", "place", "care", "dare", "lyap", "gram"],
     },
     CategoryRow {
         toolbox: "controls",
