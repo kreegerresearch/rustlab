@@ -154,12 +154,19 @@ fn in_place<'a>(
             return Err((l, r));
         }
         let arr = if scalar_left { &mut r } else { &mut l };
+        // Matrix `^` is mpower — refuse so `Value::binop` handles it.
+        // Vector `^` and all `.^` stay element-wise.
+        let is_matrix = matches!(arr.get(), Value::Matrix(_));
+        if is_matrix && op == BinOp::Pow {
+            return Err((l, r));
+        }
         let Some(d) = owned_real(arr) else {
             return Err((l, r));
         };
         match op {
             Add | Sub | Mul | ElemMul | Div | ElemDiv => {}
-            Pow | ElemPow if pow_is_real(d, s, scalar_left) => {}
+            ElemPow if pow_is_real(d, s, scalar_left) => {}
+            Pow if pow_is_real(d, s, scalar_left) => {}
             _ => return Err((l, r)),
         }
         with_rop!(op, f => {
@@ -171,7 +178,8 @@ fn in_place<'a>(
     let (Some((lm, lsh)), Some((rm, rsh))) = (ls, rs) else {
         return Err((l, r));
     };
-    let ok_op = matches!(op, Add | Sub | ElemMul | ElemDiv | ElemPow) || (lm && op == Pow);
+    // Same-shape matrix `^` used to be element-wise; now only `.^` is.
+    let ok_op = matches!(op, Add | Sub | ElemMul | ElemDiv | ElemPow);
     if lm != rm || lsh != rsh || !ok_op {
         return Err((l, r));
     }
@@ -298,6 +306,10 @@ fn binop_ref(op: BinOp, l: &Operand, r: &Operand) -> Option<Value> {
     match (a, b) {
         (R::Scalar(s), arr) | (arr, R::Scalar(s)) => {
             let scalar_left = matches!(a, R::Scalar(_));
+            // Matrix `^` is mpower — leave it to `Value::binop`.
+            if matches!(arr, R::Mat(..)) && op == Pow {
+                return None;
+            }
             let data = match arr {
                 R::Vec(d) | R::Mat(d, _, _) => d,
                 R::Scalar(_) => unreachable!("one side is an array"),
@@ -345,9 +357,9 @@ fn binop_ref(op: BinOp, l: &Operand, r: &Operand) -> Option<Value> {
             let (y, yr, yc) = b.grid()?;
             match op {
                 Mul => product(a, b),
-                Add | Sub | ElemMul | ElemDiv | ElemPow | Pow => {
-                    // Matrix ∘ matrix `^` is elementwise in the complex path
-                    // too; vector ∘ vector `^` was excluded above.
+                Add | Sub | ElemMul | ElemDiv | ElemPow => {
+                    // Matrix ∘ matrix `^` is mpower (handled in Value::binop);
+                    // only `.^` is element-wise here.
                     let (rows, cols) = (bdim(xr, yr)?, bdim(xc, yc)?);
                     // Once per call, before the broadcast result buffer.
                     // A refusal falls through; the complex path reports it
@@ -391,9 +403,10 @@ fn pow_re(x: f64, y: f64) -> f64 {
 }
 
 fn is_column_elem(op: BinOp) -> bool {
+    // Bare `^` on matrices is mpower; only `.^` is element-wise here.
     matches!(
         op,
-        BinOp::Add | BinOp::Sub | BinOp::ElemMul | BinOp::ElemDiv | BinOp::ElemPow | BinOp::Pow
+        BinOp::Add | BinOp::Sub | BinOp::ElemMul | BinOp::ElemDiv | BinOp::ElemPow
     )
 }
 

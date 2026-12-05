@@ -82,15 +82,31 @@ pub(crate) fn binop(op: BinOp, l: Operand, r: Operand) -> Result<Value, String> 
     };
     match (l.get(), r.get()) {
         // Array ∘ scalar and scalar ∘ array.
-        (Value::Vector(_) | Value::Matrix(_), Value::Scalar(_) | Value::Complex(_))
+        // Matrix `^` is MATLAB mpower — fall through to `Value::binop`.
+        // Vector `^` stays element-wise (unchanged).
+        (Value::Vector(_), Value::Scalar(_) | Value::Complex(_))
             if is_scalar_op(op) && is_contiguous(l.get()) =>
         {
             let s = scalar_of(r.get());
             let rule = Value::scalar_rule_applies(op, s);
             Ok(with_op!(op, scalar, f => map_array(l, rule, move |a| f(a, s))))
         }
-        (Value::Scalar(_) | Value::Complex(_), Value::Vector(_) | Value::Matrix(_))
+        (Value::Matrix(_), Value::Scalar(_) | Value::Complex(_))
+            if is_scalar_op(op) && op != Pow && is_contiguous(l.get()) =>
+        {
+            let s = scalar_of(r.get());
+            let rule = Value::scalar_rule_applies(op, s);
+            Ok(with_op!(op, scalar, f => map_array(l, rule, move |a| f(a, s))))
+        }
+        (Value::Scalar(_) | Value::Complex(_), Value::Vector(_))
             if is_scalar_op(op) && op != Div && is_contiguous(r.get()) =>
+        {
+            let s = scalar_of(l.get());
+            let rule = Value::scalar_rule_applies(op, s);
+            Ok(with_op!(op, scalar, f => map_array(r, rule, move |a| f(s, a))))
+        }
+        (Value::Scalar(_) | Value::Complex(_), Value::Matrix(_))
+            if is_scalar_op(op) && op != Div && op != Pow && is_contiguous(r.get()) =>
         {
             let s = scalar_of(l.get());
             let rule = Value::scalar_rule_applies(op, s);

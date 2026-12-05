@@ -11,6 +11,35 @@ should re-validate against those entries when upgrading.
 ### Added
 - **`poly(r)` / `poly(A)`**: MATLAB-compatible monic polynomial coefficients (highest power first). Vector `r` → coefficients of the polynomial with those roots; square matrix `A` → characteristic polynomial `det(λI − A)` via eigenvalues. Empty input returns `1`. Real roots or conjugate-closed complex sets yield a real coefficient vector. Inverse of `roots` up to ordering / roundoff. See `dev/requests/poly-from-roots.md`.
 
+## 0.3.111
+
+### Breaking / behavior changes
+- **`A^k` on a square matrix is MATLAB matrix power (mpower), not element-wise.**
+  Previously `A^2` squared each entry independently — the same result as `A.^2`
+  — which silently disagreed with MATLAB/Octave and broke Cayley–Hamilton and
+  discrete-state identities. It now matches MATLAB:
+  - Integer `k ≥ 0`: exponentiation by squaring (`A^0 = I`, `A^1 = A`).
+  - Negative integer `k`: `inv(A)^|k|` (clear error if `A` is singular).
+  - Non-integer scalar `k` and scalar^matrix (`2^A`): eigendecomposition
+    `V * f(D) * inv(V)`. Defective matrices that make `V` singular error with
+    a message that Schur form is not implemented yet.
+  - Non-square `A` with `^` errors (use `.^`). Two non-scalar matrices with
+    `^` error (use `.^`).
+  - Scalar^scalar and vector^scalar / scalar^vector stay element-wise
+    (unchanged). `.^` stays element-wise everywhere.
+  - *Migration:* replace every intended element-wise matrix power `A^k` with
+    `A.^k`. Scripts that already used `.^` or wrote `A*A` / `A*A*A` need no
+    change. Grep for `\^[^=.]` next to matrix variables.
+
+### Added
+- Matrix power path in `eval/mpower.rs` (pure Rust; uses `matmul`, `inv`, and
+  `dense_eig`). Regression suite: `crates/rustlab-script/tests/matrix_power.rs`.
+
+## 0.3.109
+
+### Fixed
+- **`<!-- solution -->` markdown output now closes `<details>`.** `rustlab-notebook render -f markdown` emitted `<details><summary>Solution</summary>` for each solution and never the matching `</details>`, so GitHub swallowed the rest of the page into one unclosed disclosure (`check` W002). The markdown emitter now tracks an open solution and closes it on the next exercise, a later solution, or EOF (same rule as HTML). The parser no longer injects a synthetic `SolutionStart` "close marker" before the next exercise, which had opened an empty solution disclosure in HTML/LaTeX between exercises.
+
 ## 0.3.108
 
 ### Added

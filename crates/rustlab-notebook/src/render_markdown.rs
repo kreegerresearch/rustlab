@@ -151,6 +151,9 @@ pub(crate) fn render_markdown_rebased(
     // Ensure plot directory exists.
     let _ = std::fs::create_dir_all(plot_dir);
     let href_prefix = plot_href_prefix.trim_end_matches('/').to_string();
+    // Mirror HTML: track an open solution `<details>` so we emit the
+    // matching `</details>` on the next exercise, a later solution, or EOF.
+    let mut in_solution = false;
 
     if emit_header {
         body.push_str(crate::GENERATED_HEADER);
@@ -158,6 +161,15 @@ pub(crate) fn render_markdown_rebased(
     }
 
     for block in blocks {
+        if matches!(block, Rendered::ExerciseStart { .. }) && in_solution {
+            body.push_str("</details>\n\n");
+            in_solution = false;
+        }
+        if matches!(block, Rendered::SolutionStart) && in_solution {
+            body.push_str("</details>\n\n");
+            in_solution = false;
+        }
+
         match block {
             Rendered::Markdown(md) => {
                 let md_owned;
@@ -403,8 +415,13 @@ pub(crate) fn render_markdown_rebased(
             }
             Rendered::SolutionStart => {
                 body.push_str("<details>\n<summary>Solution</summary>\n\n");
+                in_solution = true;
             }
         }
+    }
+
+    if in_solution {
+        body.push_str("</details>\n\n");
     }
 
     if let Some(href) = iframe_href {
@@ -1413,9 +1430,21 @@ mod tests {
         }
     }
 
+    /// Count bare `<details>` / `</details>` tags the same way `check`'s
+    /// W002 does (attribute-bearing tags are a different form).
+    fn details_balance(s: &str) -> (usize, usize) {
+        (
+            s.matches("<details>").count(),
+            s.matches("</details>").count(),
+        )
+    }
+
     #[test]
     fn solution_wraps_in_details() {
-        let blocks = vec![Rendered::SolutionStart];
+        let blocks = vec![
+            Rendered::SolutionStart,
+            Rendered::Markdown("The answer is 42.\n".into()),
+        ];
         let md = render_markdown(
             "T",
             &blocks,
@@ -1429,6 +1458,103 @@ mod tests {
         );
         assert!(md.contains("<details>"));
         assert!(md.contains("<summary>Solution</summary>"));
+        let (open, close) = details_balance(&md);
+        assert_eq!(
+            open, close,
+            "unbalanced <details> in solution markdown: {md}"
+        );
+        assert_eq!(open, 1, "expected exactly one solution disclosure: {md}");
+        assert!(
+            md.contains("</details>"),
+            "solution block must emit closing </details>: {md}"
+        );
+    }
+
+    /// Regression for `dev/requests/solution-directive-unclosed-details.md`:
+    /// two solutions plus trailing prose must keep balanced `<details>` so
+    /// GitHub does not swallow the rest of the page into the first widget.
+    #[test]
+    fn multiple_solutions_balance_details_including_eof() {
+        let src = r#"## Exercises
+
+<!-- exercise -->
+1. **First exercise.** Compute something.
+
+<!-- solution -->
+The answer is 42.
+
+<!-- exercise -->
+2. **Second exercise.** Compute something else.
+
+<!-- solution -->
+The answer is 43.
+
+## Connections
+
+Trailing prose that must NOT be swallowed into a collapsed widget.
+"#;
+        let blocks = crate::parse::parse_notebook(src);
+        let rendered = crate::execute::execute_notebook(&blocks);
+        let md = render_markdown(
+            "T",
+            &rendered,
+            &tmp_plot_dir(),
+            "img",
+            theme(),
+            None,
+            LinkStyle::Standard,
+            true,
+            "",
+        );
+        let (open, close) = details_balance(&md);
+        assert_eq!(
+            open, close,
+            "markdown solutions must balance <details>/</details>: open={open} close={close}\n{md}"
+        );
+        assert_eq!(open, 2, "expected one disclosure per solution: {md}");
+        // Solutions auto-close at the next exercise or EOF (not at a
+        // heading), so "## Connections" may sit inside the last
+        // disclosure — that is the documented adoption wrinkle, not this
+        // bug. The bug was missing `</details>` entirely, which made
+        // GitHub swallow the rest of the page into one unclosed widget.
+        assert!(
+            md.contains("</details>"),
+            "each solution must close its <details>: {md}"
+        );
+        assert!(
+            md.matches("The answer is 42.").count() == 1
+                && md.matches("The answer is 43.").count() == 1,
+            "{md}"
+        );
+        // W002 on the rendered markdown must stay clean.
+        let findings = crate::check::check_mismatched_details(&md);
+        assert!(
+            findings.is_empty(),
+            "W002 fired on fixed markdown output: {findings:?}\n{md}"
+        );
+    }
+
+    /// A notebook that ends on a solution (no trailing prose) still closes.
+    #[test]
+    fn solution_at_eof_emits_closing_details() {
+        let src = "<!-- exercise -->\nQ?\n\n<!-- solution -->\nA.\n";
+        let blocks = crate::parse::parse_notebook(src);
+        let rendered = crate::execute::execute_notebook(&blocks);
+        let md = render_markdown(
+            "T",
+            &rendered,
+            &tmp_plot_dir(),
+            "img",
+            theme(),
+            None,
+            LinkStyle::Standard,
+            true,
+            "",
+        );
+        let (open, close) = details_balance(&md);
+        assert_eq!(open, close, "EOF solution left <details> open: {md}");
+        assert_eq!(open, 1);
+        assert!(md.trim_end().ends_with("</details>") || md.contains("</details>\n"));
     }
 
     #[test]

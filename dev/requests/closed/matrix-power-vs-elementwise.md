@@ -61,3 +61,14 @@ Pedagogically this is the highest-priority correctness issue I've hit in rustlab
 ## Migration concern
 
 Any existing rustlab code that uses `A^k` on matrices and relies on the element-wise behaviour would break. Suggested mitigation: a deprecation warning for one release ("`A^k` on a matrix will mean matrix power in the next version; use `A.^k` for element-wise"), then flip the behaviour. Or land the change with a clear release-notes entry — the breakage is mechanical (`^` → `.^`) and grep-able.
+
+---
+
+## Resolution (0.3.111)
+
+**Flipped immediately — no deprecation period** (Michael's decision). `.^` stays
+element-wise. Integer powers use exponentiation by squaring; negative via
+`inv` with a clear singular error; non-integer and scalar^matrix via
+eigendecomposition (defective → clear error; Schur deferred). Scalar and
+vector `^` unchanged. In-repo examples/notebooks already used `.^` for
+element-wise matrix powers — no script edits required. See CHANGELOG 0.3.111.

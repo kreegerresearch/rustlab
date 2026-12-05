@@ -116,10 +116,6 @@ pub fn parse_notebook(src: &str) -> Vec<Block> {
     let mut code_directives = CodeDirectives::default();
     let mut mermaid_directives = MermaidDirectives::default();
 
-    // State for exercise/solution scope tracking
-    let mut in_exercise = false;
-    let mut in_solution = false;
-
     let lines: Vec<&str> = src.lines().collect();
     let mut i = 0;
 
@@ -300,16 +296,11 @@ pub fn parse_notebook(src: &str) -> Vec<Block> {
                         blocks.push(Block::Markdown(markdown_buf.clone()));
                         markdown_buf.clear();
                     }
-                    // Auto-close any open solution/exercise
-                    if in_solution {
-                        blocks.push(Block::SolutionStart); // close marker handled by renderer
-                        in_solution = false;
-                    }
-                    if in_exercise {
-                        // previous exercise had no solution — that's ok
-                    }
+                    // Renderers close an open solution/exercise when the next
+                    // ExerciseStart arrives. Do not push a synthetic
+                    // SolutionStart "close marker" — that opened an empty
+                    // <details> (and left markdown without </details>).
                     blocks.push(Block::ExerciseStart);
-                    in_exercise = true;
                     i += 1;
                 }
                 MarkdownDirective::SolutionStart => {
@@ -319,7 +310,6 @@ pub fn parse_notebook(src: &str) -> Vec<Block> {
                         markdown_buf.clear();
                     }
                     blocks.push(Block::SolutionStart);
-                    in_solution = true;
                     i += 1;
                 }
             }
@@ -1247,6 +1237,29 @@ y = 2
         assert!(matches!(&blocks[1], Block::Markdown(s) if s.contains("What is 2+2?")));
         assert!(matches!(&blocks[2], Block::SolutionStart));
         assert!(matches!(&blocks[3], Block::Markdown(s) if s.contains("answer is 4")));
+    }
+
+    /// A new `<!-- exercise -->` must not inject a synthetic `SolutionStart`
+    /// "close marker". Renderers already close an open solution on the next
+    /// exercise; the extra marker opened an empty `<details>` (markdown left
+    /// it unclosed — see `solution-directive-unclosed-details.md`).
+    #[test]
+    fn next_exercise_does_not_inject_solution_close_marker() {
+        let src = "<!-- exercise -->\nQ1\n\n<!-- solution -->\nA1\n\n<!-- exercise -->\nQ2\n";
+        let blocks = parse_notebook(src);
+        let solution_starts = blocks
+            .iter()
+            .filter(|b| matches!(b, Block::SolutionStart))
+            .count();
+        assert_eq!(
+            solution_starts, 1,
+            "expected one real SolutionStart, got {solution_starts}: {blocks:?}"
+        );
+        let exercise_starts = blocks
+            .iter()
+            .filter(|b| matches!(b, Block::ExerciseStart))
+            .count();
+        assert_eq!(exercise_starts, 2);
     }
 
     #[test]

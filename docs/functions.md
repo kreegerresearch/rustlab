@@ -4850,6 +4850,25 @@ a .^ 2     # element-wise square
 ```
 `A .\ B` uses the same broadcasting and the same real-storage kernel as `B ./ A`. It does not form a reciprocal.
 
+### Matrix power: `^`
+Bare `^` on a **square matrix** is MATLAB `mpower`, not element-wise power
+(since 0.3.111). Use `.^` when each entry should be raised independently.
+```
+A = [1, 2; 3, 4];
+A^2          # A*A  →  [7, 10; 15, 22]
+A.^2         # element-wise → [1, 4; 9, 16]
+A^0          # identity
+A^(-1)       # inv(A); errors if singular
+S = [4, 0; 0, 9]; S^0.5   # via eig → [2, 0; 0, 3]
+2^[0, 1; 1, 0]            # scalar^matrix via eig
+```
+- Integer exponents use exponentiation by squaring.
+- Non-integer scalar exponents and scalar^matrix use `V * f(D) * inv(V)`.
+  A defective matrix that makes `V` singular is an error (Schur form is not
+  implemented yet).
+- A non-square matrix with `^` is an error — use `.^`.
+- Scalar^scalar and vector cases stay element-wise (unchanged).
+
 ### Left and right division: `\` and `/`
 `\` and `/` share precedence with `*` and associate left to right.
 ```

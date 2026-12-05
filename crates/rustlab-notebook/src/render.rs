@@ -8085,4 +8085,51 @@ w = 4
         assert!(opts.contains(Options::ENABLE_TASKLISTS));
         assert!(opts.contains(Options::ENABLE_HEADING_ATTRIBUTES));
     }
+
+    /// HTML solution disclosures stay balanced and must not emit an empty
+    /// `<details>` between consecutive exercises (the markdown bug's twin).
+    #[test]
+    fn html_solutions_balance_details_without_empty_pair() {
+        let src = r#"<!-- exercise -->
+Q1
+
+<!-- solution -->
+A1
+
+<!-- exercise -->
+Q2
+
+<!-- solution -->
+A2
+
+## After
+"#;
+        let blocks = crate::parse::parse_notebook(src);
+        let rendered = crate::execute::execute_notebook(&blocks);
+        let html = render_html(
+            "T",
+            &rendered,
+            &std::path::PathBuf::from("/tmp/rustlab_test_plots"),
+            "plots",
+            test_theme(),
+            None,
+            &LinkMode::single_file(),
+        );
+        let opens = html.matches("<details class=\"solution\">").count();
+        let closes = html.matches("</details>").count();
+        // Other disclosures (source folds) may add closes; require at least
+        // as many closes as solution opens, and exactly two solution opens.
+        assert_eq!(opens, 2, "expected two solution disclosures: {html}");
+        assert!(
+            closes >= opens,
+            "HTML lost solution </details>: opens={opens} closes={closes}\n{html}"
+        );
+        assert!(
+            !html.contains(
+                "<details class=\"solution\">\n<summary>Show solution</summary>\n</details>"
+            ),
+            "empty solution <details> pair between exercises: {html}"
+        );
+        assert!(html.contains("## After") || html.contains("<h2"), "{html}");
+    }
 }

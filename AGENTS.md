@@ -1341,6 +1341,7 @@ primary     = NUMBER | STRING | IDENT
 | Concatenation | `[v1, v2]` | Vectors inside `[...]` are flattened |
 | Transpose | `v'` | Conjugate transpose — conjugates complex values; use `.'` to reshape complex data |
 | Element-wise | `.*` `./` `.\` `.^` | Always element-wise on vectors/matrices. `A .\ B` is `B ./ A` on the same kernel |
+| Matrix power | `A^k` | MATLAB `mpower` on a square matrix (`A^0 = I`; integer via squaring; negative via `inv`; non-integer / scalar^matrix via eig). Scalar and vector `^` stay element-wise. Non-square → error; use `.^` for element-wise (since 0.3.111) |
 | Left division | `A \ b` | Same precedence as `*` and `/`. A vector on the right is a column; one solution is `n×1`. An explicit one-row matrix stays a row. A triangular square uses a triangular solve. A Hermitian positive-definite square uses Cholesky. Any other square uses LU, including a zero pivot (`Inf` plus a singular warning). Rectangular `A` uses column-pivoted QR and a basic solution (free variables 0). A scalar `A` divides element-wise. Square sparse `A` uses `spsolve`. Rectangular sparse `A` densifies only up to 2,000,000 entries |
 | Right division | `B / A` | `X * A = B` via `(A' \ B')'`. A scalar numerator (`2 / M`) uses this path. A scalar denominator stays element-wise. Two vectors with `/` are an error; use `./` |
 | Matrix literal | `[1,2; 3,4]` | `;` separates rows |

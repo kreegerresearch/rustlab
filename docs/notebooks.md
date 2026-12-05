@@ -1515,7 +1515,10 @@ Exercise 2, ...). An optional `<!-- solution -->` tag inside an exercise
 begins a collapsible "Show solution" section.
 
 Blocks auto-close on the next `<!-- exercise -->` or at end of document,
-so no explicit closing tag is required.
+so no explicit closing tag is required. They do **not** auto-close at the
+next heading: put sections that should stay outside the last exercise
+(e.g. `## Connections`) *above* the exercises block, or they are pulled
+into it.
 
 ````markdown
 <!-- exercise -->
@@ -1534,8 +1537,13 @@ plot(freqz(h, 512, 16000))
 Compare the main-lobe width against a rectangular window of equal length.
 ````
 
-Solutions render as an HTML `<details>` widget (collapsed by default) so
-readers can attempt the exercise before revealing the answer.
+Solutions render as a collapsed `<details>` widget (HTML summary
+"Show solution"; markdown summary "Solution") so readers can attempt
+the exercise before revealing the answer. Markdown output emits a
+matching `</details>` when the solution closes (next exercise, later
+solution, or EOF), so GitHub does not swallow the rest of the page.
+LaTeX/PDF print the solution under a Solution label instead of a
+disclosure.
 
 ## Highlights and comments
 

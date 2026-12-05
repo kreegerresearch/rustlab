@@ -122,7 +122,11 @@ savefig("sinusoid_magnitude.svg")
 
 2. **`n(1)`, `n(end)`, `n(3:6)`** — indexing is **1-based**. `end` is a special keyword that expands to the length of the vector, so `n(end-1:end)` gives the last two elements.
 
-3. **`.^`, `.*`, `./`** — dot operators always work element-wise. Without the dot, `*` and `^` broadcast a scalar onto a vector. With the dot, both operands must have the same length.
+3. **`.^`, `.*`, `./`** — dot operators always work element-wise. Without the
+   dot, `*` is matrix multiply (or scalar broadcast onto a vector/matrix) and
+   `^` on a square matrix is matrix power; on a vector, `v^2` still raises
+   each element (same as `v.^2`). With the dot, both operands must have
+   compatible shapes for element-wise arithmetic.
 
 4. **`[a, b]`** — when `a` and `b` are vectors, placing them inside `[...]` concatenates them into a single longer vector. Mix scalars and vectors freely: `[0, n, 100]` prepends 0 and appends 100 to `n`.
 
