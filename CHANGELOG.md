@@ -14,6 +14,101 @@ should re-validate against those entries when upgrading.
 - **`irr(cf)` / `[r, all] = irr(cf)`**: internal rate of return with `cf(1)` at t0 (MATLAB Financial Toolbox). Primary return is the minimum strictly positive real root with `r > -1`, else the maximum non-positive; `[r, all]` also returns every such real root. Errors when the cash flows never change sign (MATLAB returns `NaN`).
 - **Finance toolbox + examples**: `cumprod` / `npv` / `irr` are grouped under the new `finance` toolbox (`help` / `rustlab docs finance`). Worked scripts in `examples/finance/` (compound growth & CAGR, loan amortization, project NPV/IRR curve, DCF valuation, EV sensitivity heatmap) plus notebook `examples/notebooks/dcf.md`.
 
+## 0.3.117
+
+### Added
+- **MATLAB-compatible `lqr` / `dlqr`.** Continuous
+  `[K,S,P] = lqr(A,B,Q,R[,N])` and `lqr(sys,Q,R[,N])`, plus discrete
+  `[K,S,P] = dlqr(A,B,Q,R[,N])`. Gain convention **u = −Kx**; `S` is the
+  CARE/DARE solution; `P = eig(A−BK)`. Cross-term `N` uses the standard
+  `Ā = A − BR⁻¹N′`, `Q̄ = Q − NR⁻¹N′` reduction. `R` must be positive
+  definite (MATLAB-style error text). Continuous path: Hamiltonian
+  eigendecomposition; discrete: symplectic eigendecomposition when `A` is
+  invertible, value iteration otherwise (also used by `dare`). Notebook:
+  `examples/notebooks/lqr.md`.
+
+### Breaking / behavior changes
+- **`lqr` argument forms expanded.** Previously only `lqr(sys, Q, R)` was
+  accepted. Matrix forms and optional `N` are now valid; existing
+  `lqr(sys, Q, R)` scripts are unchanged. The third output is still the
+  closed-loop eigenvalues (MATLAB's `P` / older docs' `e`).
+
+## 0.3.116
+
+### Added
+- **`c2d` / `d2c`** — MATLAB-compatible continuous ↔ discrete conversion on
+  existing `tf` / `ss` objects plus the plain matrix and polynomial forms
+  (`[Ad,Bd,Cd,Dd] = c2d(A,B,C,D,Ts,method)`, `[numd,dend] = c2d(num,den,Ts,method)`).
+  Methods: `"zoh"` (default, augmented-matrix `expm` / `logm`), `"foh"` (`c2d`
+  only), `"tustin"` with optional prewarp frequency, and `"matched"` (`c2d`
+  SISO). `tf`/`ss` do not store `Ts`, so `d2c` always requires it. ZOH `d2c`
+  errors clearly when the real matrix logarithm is undefined (zero or
+  negative-real eigenvalues). Pure Rust (`eval/c2d.rs`). Example notebook:
+  `examples/notebooks/c2d.md`.
+
+## 0.3.115
+
+### Breaking / behavior changes
+- **Tensor3 three-subscript slices match MATLAB's trailing-singleton rule.**
+  Leading / middle singletons are kept; only trailing singletons drop (while
+  keeping at least two dimensions). Previously every singleton was dropped:
+  - `T(i, :, :)` is now `1×n×p` (was `n×p`). Use `squeeze(T(i, :, :))` for the
+    `n×p` matrix.
+  - `T(:, j, :)` is now `m×1×p` (was `m×p`). Use `squeeze` for `m×p`.
+  - `T(i, j, :)` is now `1×1×p` (was a length-`p` vector). Use `squeeze` for a
+    length-`p` vector.
+  - `T(:, :, k)` stays `m×n`; `T(i, :, k)` stays `1×n`; `T(:, j, k)` stays
+    `m×1`; a single element stays a scalar.
+  - *Migration:* wrap slices that previously returned a matrix/vector in
+    `squeeze(...)`, or update `size` / `ndims` / assignment expectations.
+    Assignment still accepts the dropped-singleton RHS (`T(i, :, :) = M` with
+    an `n×p` `M`).
+
+- **Sparse two-subscript indexing returns sparse results, as in MATLAB.**
+  `S(k, :)`, `S(:, k)`, empty `S(:, [])` / `S([], k)`, and every other
+  non-scalar two-subscript selection stay sparse (gathered via
+  `sparse_submatrix` in O(nnz)). Only `S(i, j)` (two scalars) is a dense
+  scalar. Previously a single row or column was densified.
+  - *Migration:* wrap in `full(...)` where a dense row/column is required
+    (e.g. before a dense-only builtin, or when assigning into a dense target
+    that does not accept a sparse RHS).
+
+### Added
+- Reference tests: `crates/rustlab-script/tests/tensor3_indexing.rs`,
+  extended `sparse_line_reads.rs` / `sparse_submatrix.rs` (issparse, nnz,
+  empty index, `end`, logical masks).
+
+### Performance
+- Sparse `S(:, k)` / `S(k, :)` stay O(nnz) gathers (no densify). On a 4-core
+  Linux VM (release `rustlab`): 41³ Laplacian (~68k×68k, ~480k nnz) ≈ 4.8 ms
+  per column+row pair; `sprand(2000,2000,0.01)` ≈ 0.21 ms/pair. Previously a
+  single row/column of the 41³ operator densified the whole matrix (~76 GB).
+
+## 0.3.114
+
+### Added
+- **`errorbar(y, e)` / `errorbar(x, y, e)` / `errorbar(x, y, neg, pos)`** —
+  MATLAB-compatible vertical error bars with caps. Optional style/color
+  arguments match `plot()`. Series colours follow the theme cycle. HTML /
+  notebook Plotly emits `error_y` (`array` / `arrayminus`); terminal and
+  SVG draw whiskers + caps; the viewer wire protocol carries optional
+  `y_err_neg` / `y_err_pos`. Works with `hold`, `subplot`, `legend`, and
+  axis labels. Auto limits pad x by the cap half-width so end caps stay
+  inside the axes (explicit `xlim`/`ylim` win). Example notebook:
+  `examples/notebooks/errorbar.md`.
+
+### Fixed
+- **SVG/PNG gridlines now align with axis tick labels.** The file backend
+  used to draw a fixed 5×5 evenly-spaced mesh independent of plotters'
+  tick selection, so horizontal lines landed between the labelled ticks
+  (e.g. ticks at 0.5 steps while gridlines sat near 1.1 / 1.7 / …).
+  Gridlines reuse the same major-tick key-points as the axis labels.
+
+## 0.3.113
+
+### Fixed
+- **Mermaid gantt charts are readable on light and dark notebook themes.** Label wrap is capped at ~42 characters with deterministic fast text metrics (gantt only, including CI hosts without Inter) so the timeline keeps a fair share of the width; long names wrap onto a second line and row height grows so labels do not collide. The gantt font is 16 px, and section / bar colours are derived from `accent_primary` instead of `border_subtle` (which made dark-on-dark bars on mocha). Gantt SVGs keep an opaque theme background so translucent section bands do not composite over white (which washed out light labels on mocha in PDF / standalone rasters), and the viewBox is padded so bars / tick labels are not clipped at the right edge. HTML `figure.mermaid` scales a typical chart to the content column on desktop and keeps intrinsic width (horizontal scroll) on narrow viewports for deliberately wide charts; PDF gantt figures use full `\linewidth` and always Latte (dark text on light). Example: `examples/notebooks/mermaid_gantt.md`. Upstream still ignores `dateFormat` / `axisFormat` / `excludes weekends` (documented).
+
 ## 0.3.112
 
 ### Added
@@ -42,6 +137,7 @@ should re-validate against those entries when upgrading.
 ### Added
 - Matrix power path in `eval/mpower.rs` (pure Rust; uses `matmul`, `inv`, and
   `dense_eig`). Regression suite: `crates/rustlab-script/tests/matrix_power.rs`.
+
 
 ## 0.3.109
 

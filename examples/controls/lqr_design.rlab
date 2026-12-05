@@ -1,16 +1,31 @@
-# lqr() — optimal LQR state-feedback gain
+# lqr / dlqr — optimal LQR state-feedback design (MATLAB-compatible)
 
-s = tf("s")
-G = 10 / (s^2 + 2*s + 10)
-sys = ss(G)
+# Continuous double integrator: ü = u
+A = [0, 1; 0, 0];
+B = [0; 1];
+Q = diag([10, 1]);   # position weighted 10× over velocity
+R = 1;
 
-Q = diag([10, 1])   # state cost: position weighted 10x over velocity
-R = 1               # control effort cost
+[K, S, P] = lqr(A, B, Q, R);
+print(K)   # optimal feedback gain (u = -K x)
+print(P)   # closed-loop eigenvalues
 
-[K, S, e] = lqr(sys, Q, R)
-print(K)   # optimal feedback gain
-print(e)   # closed-loop eigenvalues
+if all(real(P) < 0)
+    print("continuous closed-loop stable")
+end
 
-if all(real(e) < 0)
-    print("closed-loop stable")
+# Same design from an ss object, with optional cross term N
+sys = ss(A, B, [1, 0], 0);
+N = [0.1; 0.2];
+[K_n, S_n, P_n] = lqr(sys, Q, R, N);
+print(K_n)
+
+# Discrete plant (exact ZOH sample of the integrator, Ts = 0.1)
+Ts = 0.1;
+Ad = [1, Ts; 0, 1];
+Bd = [0.5 * Ts^2; Ts];
+[Kd, Sd, Pd] = dlqr(Ad, Bd, eye(2), 1);
+print(Kd)
+if all(abs(Pd) < 1)
+    print("discrete closed-loop stable")
 end

@@ -26,8 +26,8 @@ use rustlab_dsp::{
 };
 use rustlab_plot::{
     colormap_rgb, compute_histogram, db_clip, histogram_matrix, imagesc_terminal, plot_db,
-    plot_histogram, push_xy_bar, push_xy_line, push_xy_lines, push_xy_scatter, push_xy_stem,
-    render_figure_file, render_figure_terminal, render_heatmap_tui, render_image_tui,
+    plot_histogram, push_xy_bar, push_xy_errorbar, push_xy_line, push_xy_lines, push_xy_scatter,
+    push_xy_stem, render_figure_file, render_figure_terminal, render_heatmap_tui, render_image_tui,
     surf_terminal, sync_figure_outputs, HeatmapData, HeatmapKind, LineStyle, LiveFigure, LivePlot,
     SeriesColor, FIGURE,
 };
@@ -266,6 +266,7 @@ impl BuiltinRegistry {
         r.register("dbquit", builtin_line_io_unreachable);
         r.register("plot", builtin_plot);
         r.register("stem", builtin_stem);
+        r.register("errorbar", builtin_errorbar);
         r.register("plotdb", builtin_plotdb);
         r.register("savefig", builtin_savefig);
         r.register("frame", builtin_frame);
@@ -356,6 +357,9 @@ impl BuiltinRegistry {
         r.register("tfdata", builtin_tfdata);
         r.register("pole", builtin_pole);
         r.register("zero", builtin_zero);
+        // Continuous ↔ discrete conversion
+        r.register_nargout("c2d", super::c2d::builtin_c2d);
+        r.register_nargout("d2c", super::c2d::builtin_d2c);
         // State-space (Phase 3)
         r.register("ss", builtin_ss);
         r.register("ctrb", builtin_ctrb);
@@ -366,7 +370,8 @@ impl BuiltinRegistry {
         r.register("step", builtin_step);
         r.register("margin", builtin_margin);
         // Optimal control (Phase 5)
-        r.register("lqr", builtin_lqr);
+        r.register_nargout("lqr", builtin_lqr);
+        r.register_nargout("dlqr", builtin_dlqr);
         r.register("rlocus", builtin_rlocus);
         // Controls bootcamp
         r.register("logspace", builtin_logspace);
@@ -6863,6 +6868,8 @@ fn plot_multiple_pairs(args: &[Value]) -> Result<Option<()>, ScriptError> {
                 } else {
                     rustlab_plot::PlotKind::Line
                 },
+                y_err_neg: None,
+                y_err_pos: None,
             });
         }
     });
@@ -7106,6 +7113,8 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value, ScriptError> {
                         color: mag_color,
                         style: opts.style.clone(),
                         kind: rustlab_plot::PlotKind::Line,
+                        y_err_neg: None,
+                        y_err_pos: None,
                     });
                     sp.series.push(rustlab_plot::Series {
                         label: "real".to_string(),
@@ -7114,6 +7123,8 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value, ScriptError> {
                         color: SeriesColor::Green,
                         style: opts.style.clone(),
                         kind: rustlab_plot::PlotKind::Line,
+                        y_err_neg: None,
+                        y_err_pos: None,
                     });
                 });
                 finish_plot(render_figure_terminal())
@@ -7181,6 +7192,141 @@ fn builtin_stem(args: Vec<Value>) -> Result<Value, ScriptError> {
             )))
         }
     }
+    finish_plot(render_figure_terminal())?;
+    sync_figure_outputs();
+    Ok(Value::None)
+}
+
+/// Real vector samples for `errorbar` arguments (row- or column-shaped).
+fn errorbar_real_vec(name: &str, v: &Value) -> Result<Vec<f64>, ScriptError> {
+    match v {
+        Value::Vector(a) => Ok(a.iter().map(|c| c.re).collect()),
+        Value::Matrix(m) if m.nrows() == 1 || m.ncols() == 1 => {
+            Ok(m.iter().map(|c| c.re).collect())
+        }
+        Value::Scalar(n) => Ok(vec![*n]),
+        Value::Complex(z) => Ok(vec![z.re]),
+        other => Err(ScriptError::type_err(format!(
+            "errorbar: {name} must be a real vector, got {}",
+            other.type_name()
+        ))),
+    }
+}
+
+fn builtin_errorbar(args: Vec<Value>) -> Result<Value, ScriptError> {
+    if args.is_empty() {
+        return Err(ScriptError::arg_count("errorbar".to_string(), 2, 0));
+    }
+    let mut args = args;
+    flatten_column_matrix_args(&mut args);
+
+    // Leading numeric args are data; the rest are style / key-value / title
+    // (same split as MATLAB: a trailing string is style or title, not data).
+    let mut n_data = 0usize;
+    while n_data < args.len() {
+        match &args[n_data] {
+            Value::Vector(_) | Value::Matrix(_) | Value::Scalar(_) | Value::Complex(_) => {
+                n_data += 1;
+            }
+            _ => break,
+        }
+    }
+    if n_data < 2 {
+        return Err(ScriptError::type_err(
+            "errorbar: need at least y and e (or x, y, e)".to_string(),
+        ));
+    }
+    if n_data > 4 {
+        return Err(ScriptError::type_err(
+            "errorbar: too many data arguments (use errorbar(y,e), errorbar(x,y,e), or errorbar(x,y,neg,pos))"
+                .to_string(),
+        ));
+    }
+
+    // MATLAB LineSpec (`"r--"`, `"bo"`) may lead the trailing args — same
+    // grammar as `plot(x, y, LineSpec, Name, Value, ...)`.
+    let mut rem = &args[n_data..];
+    let mut line_color = None;
+    let mut line_style = None;
+    if let Some(Ok(s)) = rem.first().map(|v| v.to_str()) {
+        if let Some(spec) = parse_line_spec(&s) {
+            line_color = spec.color;
+            line_style = spec.style;
+            rem = &rem[1..];
+        }
+    }
+    let (mut opts, title) = parse_trailing_plot_args("errorbar", rem);
+    if opts.color.is_none() {
+        opts.color = line_color;
+    }
+    if let Some(ls) = line_style {
+        // LineSpec wins over the PlotOpts default Solid when no "style" key
+        // was set; named "style", value still overrides via parse_plot_opts.
+        if opts.style == LineStyle::Solid {
+            opts.style = ls;
+        }
+    }
+    let label = opts.label.as_deref().unwrap_or("").to_string();
+    let style = opts.style.clone();
+
+    let (x, y, neg, pos) = match n_data {
+        2 => {
+            let y = errorbar_real_vec("y", &args[0])?;
+            let e = errorbar_real_vec("e", &args[1])?;
+            if y.len() != e.len() {
+                return Err(ScriptError::type_err(format!(
+                    "errorbar: y length ({}) must match e length ({})",
+                    y.len(),
+                    e.len()
+                )));
+            }
+            let x: Vec<f64> = (0..y.len()).map(|i| i as f64).collect();
+            let e = e.iter().map(|v| v.abs()).collect::<Vec<_>>();
+            (x, y, e.clone(), e)
+        }
+        3 => {
+            let x = errorbar_real_vec("x", &args[0])?;
+            let y = errorbar_real_vec("y", &args[1])?;
+            let e = errorbar_real_vec("e", &args[2])?;
+            if x.len() != y.len() || y.len() != e.len() {
+                return Err(ScriptError::type_err(format!(
+                    "errorbar: x, y, and e lengths must match (got {}, {}, {})",
+                    x.len(),
+                    y.len(),
+                    e.len()
+                )));
+            }
+            let e = e.iter().map(|v| v.abs()).collect::<Vec<_>>();
+            (x, y, e.clone(), e)
+        }
+        4 => {
+            let x = errorbar_real_vec("x", &args[0])?;
+            let y = errorbar_real_vec("y", &args[1])?;
+            let neg = errorbar_real_vec("neg", &args[2])?;
+            let pos = errorbar_real_vec("pos", &args[3])?;
+            if x.len() != y.len() || y.len() != neg.len() || y.len() != pos.len() {
+                return Err(ScriptError::type_err(format!(
+                    "errorbar: x, y, neg, and pos lengths must match (got {}, {}, {}, {})",
+                    x.len(),
+                    y.len(),
+                    neg.len(),
+                    pos.len()
+                )));
+            }
+            let neg = neg.iter().map(|v| v.abs()).collect();
+            let pos = pos.iter().map(|v| v.abs()).collect();
+            (x, y, neg, pos)
+        }
+        _ => unreachable!(),
+    };
+
+    if y.is_empty() {
+        return Err(ScriptError::type_err(
+            "errorbar: empty data".to_string(),
+        ));
+    }
+
+    push_xy_errorbar(x, y, neg, pos, &label, &title, opts.color, style);
     finish_plot(render_figure_terminal())?;
     sync_figure_outputs();
     Ok(Value::None)
@@ -7420,6 +7566,8 @@ fn builtin_hline(args: Vec<Value>) -> Result<Value, ScriptError> {
                 color: c,
                 style: LineStyle::Dashed,
                 kind: rustlab_plot::PlotKind::Line,
+                y_err_neg: None,
+                y_err_pos: None,
             });
         }
     });
@@ -8761,7 +8909,11 @@ fn extract_freq_response(val: &Value) -> Result<(rustlab_core::RVector, CVector)
 
 /// Extract the real part of any numeric Value as an RVector.
 /// Coerce a Value to CMatrix: Matrix passes through, Scalar becomes 1×1, Vector becomes n×1.
-fn to_cmatrix_arg(val: &Value, fn_name: &str, arg_name: &str) -> Result<CMatrix, ScriptError> {
+pub(super) fn to_cmatrix_arg(
+    val: &Value,
+    fn_name: &str,
+    arg_name: &str,
+) -> Result<CMatrix, ScriptError> {
     match val {
         Value::Matrix(m) => Ok((**m).clone()),
         Value::Scalar(n) => Ok(Array2::from_elem((1, 1), Complex::new(*n, 0.0))),
@@ -8786,7 +8938,11 @@ fn to_cmatrix_arg(val: &Value, fn_name: &str, arg_name: &str) -> Result<CMatrix,
 /// Like `to_cmatrix_arg`, but a `Value::Vector` is treated as a 1×n *row* matrix
 /// rather than the default n×1 column. Use for arguments that semantically want
 /// a row (e.g. the C matrix in a SISO state-space).
-fn to_cmatrix_arg_row(val: &Value, fn_name: &str, arg_name: &str) -> Result<CMatrix, ScriptError> {
+pub(super) fn to_cmatrix_arg_row(
+    val: &Value,
+    fn_name: &str,
+    arg_name: &str,
+) -> Result<CMatrix, ScriptError> {
     if let Value::Vector(v) = val {
         return Ok(Array2::from_shape_fn((1, v.len()), |(_, j)| v[j]));
     }
@@ -10906,7 +11062,7 @@ fn builtin_expm(args: Vec<Value>) -> Result<Value, ScriptError> {
 /// The scaling threshold keeps ‖A/2^s‖₁ ≤ 0.537, inside the range where
 /// this [6/6] approximant matches the closed forms locked in by the tests
 /// (a plane rotation, a Jordan block, and the Moler–Van Loan matrix).
-fn matrix_expm(a: &CMatrix) -> Result<CMatrix, String> {
+pub(super) fn matrix_expm(a: &CMatrix) -> Result<CMatrix, String> {
     let n = a.nrows();
 
     // 1-norm (largest column sum of absolute values)
@@ -12648,7 +12804,12 @@ fn builtin_tf(args: Vec<Value>) -> Result<Value, ScriptError> {
 }
 
 /// Convert a SISO state-space (A, B, C, D) to a TransferFn via Faddeev–LeVerrier.
-fn ss_to_tf(a: &CMatrix, b: &CMatrix, c: &CMatrix, d: &CMatrix) -> Result<Value, ScriptError> {
+pub(super) fn ss_to_tf(
+    a: &CMatrix,
+    b: &CMatrix,
+    c: &CMatrix,
+    d: &CMatrix,
+) -> Result<Value, ScriptError> {
     let n = a.nrows();
     if a.ncols() != n {
         return Err(ScriptError::runtime(format!(
@@ -12818,7 +12979,7 @@ fn builtin_zero(args: Vec<Value>) -> Result<Value, ScriptError> {
 // ── Phase 3: State-Space builtins ─────────────────────────────────────────────
 
 /// Convert a TransferFn to observable canonical form StateSpace.
-fn tf_to_ss(num: &[f64], den: &[f64]) -> Result<Value, String> {
+pub(super) fn tf_to_ss(num: &[f64], den: &[f64]) -> Result<Value, String> {
     use ndarray::Array2;
 
     if den.is_empty() {
@@ -12926,7 +13087,7 @@ fn builtin_ss(args: Vec<Value>) -> Result<Value, ScriptError> {
 
 /// Validate state-space shapes and broadcast a 1×1 D to p×m if needed.
 /// Returns the (possibly reshaped) matrices ready to store in Value::StateSpace.
-fn validate_abcd_shapes(
+pub(super) fn validate_abcd_shapes(
     fn_name: &str,
     a: CMatrix,
     b: CMatrix,
@@ -13596,114 +13757,217 @@ fn mat_mul_cx(a: &CMatrix, b: &CMatrix) -> CMatrix {
     c
 }
 
-// ─── lqr(sys_ss, Q, R) ────────────────────────────────────────────────────────
+// ─── lqr / dlqr (MATLAB-compatible) ───────────────────────────────────────────
 
-/// `[K, S, e] = lqr(sys_ss, Q, R)`
+/// `[K, S, P] = lqr(A, B, Q, R[, N])` or `lqr(sys, Q, R[, N])`.
 ///
-/// Solve the continuous-time algebraic Riccati equation (CARE):
-///   A'P + PA − P·B·R⁻¹·B'·P + Q = 0
-/// Returns:
-///   K  (m×n) — optimal feedback gain: u = -K*x
-///   S  (n×n) — Riccati solution P
-///   e  (n×1) — closed-loop eigenvalues of (A − B·K)
+/// Continuous-time LQR: u = −Kx, S solves the CARE, P = eig(A − BK).
+/// With cross term N the cost is ∫(x'Qx + u'Ru + 2x'Nu) dt.
+fn builtin_lqr(args: Vec<Value>, nargout: usize) -> Result<Value, ScriptError> {
+    check_args_range("lqr", &args, 3, 5)?;
+    let (a, b, q, r, n) = parse_lqr_args("lqr", &args)?;
+    let (k, s) = lqr_gain_and_cost(&a, &b, &q, &r, n.as_ref(), "lqr")?;
+    let p = closed_loop_eigs(&a, &b, &k, "lqr")?;
+    pack_lqr_outputs(k, s, p, nargout)
+}
+
+/// `[K, S, P] = dlqr(A, B, Q, R[, N])`.
 ///
-/// Algorithm: Hamiltonian matrix eigendecomposition.
-///   H = [A, -B·R⁻¹·B'; -Q, -A']
-/// Select the n stable eigenvectors [V1; V2], then P = V2·inv(V1).
-fn builtin_lqr(args: Vec<Value>) -> Result<Value, ScriptError> {
-    if args.len() != 3 {
-        return Err(ScriptError::type_err(
-            "lqr: requires 3 arguments: lqr(sys, Q, R)".to_string(),
-        ));
+/// Discrete-time LQR: u = −Kx, S solves the DARE, P = eig(A − BK).
+fn builtin_dlqr(args: Vec<Value>, nargout: usize) -> Result<Value, ScriptError> {
+    check_args_range("dlqr", &args, 4, 5)?;
+    let a = to_cmatrix_arg(&args[0], "dlqr", "A")?;
+    let b = to_cmatrix_arg(&args[1], "dlqr", "B")?;
+    let q = to_cmatrix_arg(&args[2], "dlqr", "Q")?;
+    let r = to_cmatrix_arg(&args[3], "dlqr", "R")?;
+    let n = if args.len() == 5 {
+        Some(to_cmatrix_arg(&args[4], "dlqr", "N")?)
+    } else {
+        None
+    };
+    validate_lqr_dims("dlqr", &a, &b, &q, &r, n.as_ref())?;
+    require_positive_definite(&r, "dlqr")?;
+    let (k, s) = dlqr_gain_and_cost(&a, &b, &q, &r, n.as_ref(), "dlqr")?;
+    let p = closed_loop_eigs(&a, &b, &k, "dlqr")?;
+    pack_lqr_outputs(k, s, p, nargout)
+}
+
+fn pack_lqr_outputs(
+    k: CMatrix,
+    s: CMatrix,
+    p: CVector,
+    nargout: usize,
+) -> Result<Value, ScriptError> {
+    if nargout <= 1 {
+        Ok(Value::Matrix(k.into()))
+    } else {
+        Ok(Value::Tuple(vec![
+            Value::Matrix(k.into()),
+            Value::Matrix(s.into()),
+            Value::Vector(p.into()),
+        ]))
     }
+}
 
-    // Extract A, B from state-space system
-    let (a_mat, b_mat) = match &args[0] {
-        Value::StateSpace { a, b, .. } => ((**a).clone(), (**b).clone()),
-        other => {
-            return Err(ScriptError::type_err(format!(
-                "lqr: first argument must be a state-space system, got {}",
-                other.type_name()
-            )))
+/// Parse `lqr(sys,Q,R[,N])` or `lqr(A,B,Q,R[,N])`.
+fn parse_lqr_args(
+    name: &str,
+    args: &[Value],
+) -> Result<(CMatrix, CMatrix, CMatrix, CMatrix, Option<CMatrix>), ScriptError> {
+    match args.len() {
+        3 => {
+            let (a, b) = extract_ss_ab(name, &args[0])?;
+            let q = to_cmatrix_arg(&args[1], name, "Q")?;
+            let r = to_cmatrix_arg(&args[2], name, "R")?;
+            validate_lqr_dims(name, &a, &b, &q, &r, None)?;
+            require_positive_definite(&r, name)?;
+            Ok((a, b, q, r, None))
         }
-    };
-
-    // Extract Q
-    let q_mat = match &args[1] {
-        Value::Matrix(m) => m.clone(),
-        other => {
-            return Err(ScriptError::type_err(format!(
-                "lqr: Q must be a matrix, got {}",
-                other.type_name()
-            )))
+        4 => {
+            if matches!(args[0], Value::StateSpace { .. }) {
+                let (a, b) = extract_ss_ab(name, &args[0])?;
+                let q = to_cmatrix_arg(&args[1], name, "Q")?;
+                let r = to_cmatrix_arg(&args[2], name, "R")?;
+                let n = to_cmatrix_arg(&args[3], name, "N")?;
+                validate_lqr_dims(name, &a, &b, &q, &r, Some(&n))?;
+                require_positive_definite(&r, name)?;
+                Ok((a, b, q, r, Some(n)))
+            } else {
+                let a = to_cmatrix_arg(&args[0], name, "A")?;
+                let b = to_cmatrix_arg(&args[1], name, "B")?;
+                let q = to_cmatrix_arg(&args[2], name, "Q")?;
+                let r = to_cmatrix_arg(&args[3], name, "R")?;
+                validate_lqr_dims(name, &a, &b, &q, &r, None)?;
+                require_positive_definite(&r, name)?;
+                Ok((a, b, q, r, None))
+            }
         }
-    };
-
-    // Extract R (allow scalar or matrix)
-    let r_mat: CMatrix = match &args[2] {
-        Value::Matrix(m) => (**m).clone(),
-        Value::Scalar(s) => {
-            let mut m: CMatrix = Array2::zeros((1, 1));
-            m[[0, 0]] = Complex::new(*s, 0.0);
-            m
+        5 => {
+            let a = to_cmatrix_arg(&args[0], name, "A")?;
+            let b = to_cmatrix_arg(&args[1], name, "B")?;
+            let q = to_cmatrix_arg(&args[2], name, "Q")?;
+            let r = to_cmatrix_arg(&args[3], name, "R")?;
+            let n = to_cmatrix_arg(&args[4], name, "N")?;
+            validate_lqr_dims(name, &a, &b, &q, &r, Some(&n))?;
+            require_positive_definite(&r, name)?;
+            Ok((a, b, q, r, Some(n)))
         }
-        other => {
-            return Err(ScriptError::type_err(format!(
-                "lqr: R must be a matrix or scalar, got {}",
-                other.type_name()
-            )))
-        }
-    };
-
-    let n = a_mat.nrows();
-    if n != a_mat.ncols() {
-        return Err(ScriptError::type_err("lqr: A must be square".to_string()));
+        _ => unreachable!("check_args_range already enforced"),
     }
-    if q_mat.nrows() != n || q_mat.ncols() != n {
+}
+
+fn extract_ss_ab(name: &str, v: &Value) -> Result<(CMatrix, CMatrix), ScriptError> {
+    match v {
+        Value::StateSpace { a, b, .. } => Ok(((**a).clone(), (**b).clone())),
+        other => Err(ScriptError::type_err(format!(
+            "{name}: first argument must be a state-space system or A matrix, got {}",
+            other.type_name()
+        ))),
+    }
+}
+
+fn validate_lqr_dims(
+    name: &str,
+    a: &CMatrix,
+    b: &CMatrix,
+    q: &CMatrix,
+    r: &CMatrix,
+    n: Option<&CMatrix>,
+) -> Result<(), ScriptError> {
+    let nn = a.nrows();
+    if a.ncols() != nn {
         return Err(ScriptError::type_err(format!(
-            "lqr: Q must be {}×{}, got {}×{}",
-            n,
-            n,
-            q_mat.nrows(),
-            q_mat.ncols()
+            "{name}: The A matrix must be square."
         )));
     }
-    let m_in = b_mat.ncols();
-    if r_mat.nrows() != m_in || r_mat.ncols() != m_in {
+    if b.nrows() != nn {
         return Err(ScriptError::type_err(format!(
-            "lqr: R must be {}×{} (inputs), got {}×{}",
-            m_in,
-            m_in,
-            r_mat.nrows(),
-            r_mat.ncols()
+            "{name}: The number of rows of B does not equal the number of rows of A."
         )));
     }
+    let m = b.ncols();
+    if q.nrows() != nn || q.ncols() != nn {
+        return Err(ScriptError::type_err(format!(
+            "{name}: The Q matrix must be the same size as the A matrix."
+        )));
+    }
+    if r.nrows() != m || r.ncols() != m {
+        return Err(ScriptError::type_err(format!(
+            "{name}: The R matrix must be square with as many columns as B."
+        )));
+    }
+    if let Some(nmat) = n {
+        if nmat.nrows() != nn || nmat.ncols() != m {
+            return Err(ScriptError::type_err(format!(
+                "{name}: The N matrix must have as many rows as Q and as many columns as R."
+            )));
+        }
+    }
+    Ok(())
+}
 
-    // R⁻¹
-    let r_inv = matrix_inv(&r_mat)
-        .map_err(|e| ScriptError::type_err(format!("lqr: R is singular: {}", e)))?;
+/// MATLAB: "The R matrix must be positive definite."
+fn require_positive_definite(r: &CMatrix, name: &str) -> Result<(), ScriptError> {
+    let m = r.nrows();
+    if m != r.ncols() {
+        return Err(ScriptError::type_err(format!(
+            "{name}: The R matrix must be positive definite."
+        )));
+    }
+    let mut h: CMatrix = Array2::zeros((m, m));
+    for i in 0..m {
+        for j in 0..m {
+            h[[i, j]] = (r[[i, j]] + r[[j, i]].conj()) * 0.5;
+        }
+    }
+    let eigs = rustlab_core::dense_eig::eigenvalues(&h).map_err(|e| {
+        ScriptError::type_err(format!(
+            "{name}: The R matrix must be positive definite ({e})."
+        ))
+    })?;
+    if eigs.iter().any(|e| e.re <= 1e-12) {
+        return Err(ScriptError::type_err(format!(
+            "{name}: The R matrix must be positive definite."
+        )));
+    }
+    Ok(())
+}
 
-    // G = B · R⁻¹ · B'  (n×n)
-    let br = mat_mul_cx(&b_mat, &r_inv); // n×m
-    let bt: CMatrix = b_mat.t().mapv(|c| c.conj()).to_owned(); // m×n
-    let g = mat_mul_cx(&br, &bt); // n×n
+/// Absorb cross-term N via Ā = A − B R⁻¹ N', Q̄ = Q − N R⁻¹ N'.
+fn absorb_cross_term(
+    a: &CMatrix,
+    b: &CMatrix,
+    q: &CMatrix,
+    r: &CMatrix,
+    n: Option<&CMatrix>,
+    name: &str,
+) -> Result<(CMatrix, CMatrix, CMatrix), ScriptError> {
+    let r_inv =
+        matrix_inv(r).map_err(|e| ScriptError::type_err(format!("{name}: R is singular: {e}")))?;
+    let Some(nmat) = n else {
+        return Ok((a.clone(), q.clone(), r_inv));
+    };
+    let nt: CMatrix = nmat.t().mapv(|c| c.conj()).to_owned();
+    let rinv_nt = mat_mul_cx(&r_inv, &nt);
+    let a_bar = a.clone() - mat_mul_cx(b, &rinv_nt);
+    let n_rinv = mat_mul_cx(nmat, &r_inv);
+    let q_bar = q.clone() - mat_mul_cx(&n_rinv, &nt);
+    Ok((a_bar, q_bar, r_inv))
+}
 
-    // Hamiltonian H = [A, -G; -Q, -A']  (2n×2n)
-    let two_n = 2 * n;
-    let mut ham: CMatrix = Array2::zeros((two_n, two_n));
+fn hermitize_real(p_cx: &CMatrix) -> CMatrix {
+    let n = p_cx.nrows();
+    let mut p: CMatrix = Array2::zeros((n, n));
     for i in 0..n {
         for j in 0..n {
-            ham[[i, j]] = a_mat[[i, j]];
-            ham[[i, n + j]] = -g[[i, j]];
-            ham[[n + i, j]] = -q_mat[[i, j]];
-            ham[[n + i, n + j]] = -a_mat[[j, i]].conj(); // -A'
+            let v = (p_cx[[i, j]] + p_cx[[j, i]].conj()) / 2.0;
+            p[[i, j]] = Complex::new(v.re, 0.0);
         }
     }
+    p
+}
 
-    // Eigenvectors of the n stable eigenvalues  →  V is 2n×n
-    let v_mat = hamiltonian_stable_basis(&ham, n, "lqr")?;
-
-    // V1 = top n rows, V2 = bottom n rows
+fn basis_to_riccati(v_mat: &CMatrix, n: usize, name: &str) -> Result<CMatrix, ScriptError> {
     let mut v1: CMatrix = Array2::zeros((n, n));
     let mut v2: CMatrix = Array2::zeros((n, n));
     for i in 0..n {
@@ -13712,43 +13976,73 @@ fn builtin_lqr(args: Vec<Value>) -> Result<Value, ScriptError> {
             v2[[i, j]] = v_mat[[n + i, j]];
         }
     }
-
-    // P = V2 · inv(V1)  — should be real symmetric positive semi-definite
     let v1_inv = matrix_inv(&v1).map_err(|e| {
-        ScriptError::type_err(format!("lqr: eigenvector matrix V1 is singular: {}", e))
+        ScriptError::type_err(format!("{name}: eigenvector matrix V1 is singular: {e}"))
     })?;
-    let p_cx = mat_mul_cx(&v2, &v1_inv);
+    Ok(hermitize_real(&mat_mul_cx(&v2, &v1_inv)))
+}
 
-    // Take real part (imaginary residuals ≈ 0 for well-conditioned problems)
-    let mut p: CMatrix = Array2::zeros((n, n));
-    for i in 0..n {
-        for j in 0..n {
-            p[[i, j]] = Complex::new(p_cx[[i, j]].re, 0.0);
-        }
-    }
-
-    // K = R⁻¹ · B' · P  (m×n)
-    let bt_p = mat_mul_cx(&bt, &p); // m×n
-    let k_mat = mat_mul_cx(&r_inv, &bt_p); // m×n
-
-    // Closed-loop eigenvalues  e = eig(A − B·K)
-    let bk = mat_mul_cx(&b_mat, &k_mat); // n×n
-    let mut a_cl: CMatrix = a_mat.clone();
-    for i in 0..n {
-        for j in 0..n {
+fn closed_loop_eigs(
+    a: &CMatrix,
+    b: &CMatrix,
+    k: &CMatrix,
+    name: &str,
+) -> Result<CVector, ScriptError> {
+    let bk = mat_mul_cx(b, k);
+    let mut a_cl = a.clone();
+    for i in 0..a.nrows() {
+        for j in 0..a.ncols() {
             a_cl[[i, j]] -= bk[[i, j]];
         }
     }
-    let cl_eigs = rustlab_core::dense_eig::eigenvalues(&a_cl)
-        .map_err(|e| ScriptError::type_err(format!("lqr: closed-loop eig failed: {}", e)))?;
+    let cl = rustlab_core::dense_eig::eigenvalues(&a_cl)
+        .map_err(|e| ScriptError::type_err(format!("{name}: closed-loop eig failed: {e}")))?;
+    Ok(Array1::from_vec(cl))
+}
 
-    let e_vec: CVector = Array1::from_vec(cl_eigs);
+/// Continuous LQR: K = R⁻¹(B'S + N'), S solves the CARE (with optional N).
+fn lqr_gain_and_cost(
+    a: &CMatrix,
+    b: &CMatrix,
+    q: &CMatrix,
+    r: &CMatrix,
+    n: Option<&CMatrix>,
+    name: &str,
+) -> Result<(CMatrix, CMatrix), ScriptError> {
+    let (a_bar, q_bar, r_inv) = absorb_cross_term(a, b, q, r, n, name)?;
+    let s = solve_care_core(&a_bar, b, &q_bar, r, &r_inv, name)?;
+    let bt: CMatrix = b.t().mapv(|c| c.conj()).to_owned();
+    let mut bt_s = mat_mul_cx(&bt, &s);
+    if let Some(nmat) = n {
+        let nt: CMatrix = nmat.t().mapv(|c| c.conj()).to_owned();
+        bt_s = bt_s + nt;
+    }
+    let k = mat_mul_cx(&r_inv, &bt_s);
+    Ok((k, s))
+}
 
-    Ok(Value::Tuple(vec![
-        Value::Matrix(k_mat.into()),
-        Value::Matrix(p.into()),
-        Value::Vector(e_vec.into()),
-    ]))
+/// Discrete LQR: K = (R + B'SB)⁻¹(B'SA + N'), S solves the DARE.
+fn dlqr_gain_and_cost(
+    a: &CMatrix,
+    b: &CMatrix,
+    q: &CMatrix,
+    r: &CMatrix,
+    n: Option<&CMatrix>,
+    name: &str,
+) -> Result<(CMatrix, CMatrix), ScriptError> {
+    let (a_bar, q_bar, _r_inv) = absorb_cross_term(a, b, q, r, n, name)?;
+    let s = solve_dare_core(&a_bar, b, &q_bar, r, name)?;
+    let bt: CMatrix = b.t().mapv(|c| c.conj()).to_owned();
+    let bsb = mat_mul_cx(&mat_mul_cx(&bt, &s), b);
+    let mut rhs = mat_mul_cx(&mat_mul_cx(&bt, &s), a);
+    if let Some(nmat) = n {
+        let nt: CMatrix = nmat.t().mapv(|c| c.conj()).to_owned();
+        rhs = rhs + nt;
+    }
+    let r_plus = r.clone() + bsb;
+    let r_plus_inv = matrix_inv(&r_plus)
+        .map_err(|e| ScriptError::type_err(format!("{name}: (R+B'SB) is singular: {e}")))?;
+    Ok((mat_mul_cx(&r_plus_inv, &rhs), s))
 }
 
 /// Add two real polynomials: result = p1 + k * p2.
@@ -14300,6 +14594,8 @@ fn builtin_bar(args: Vec<Value>) -> Result<Value, ScriptError> {
                 color,
                 style: LineStyle::Solid,
                 kind: rustlab_plot::PlotKind::Bar,
+                y_err_neg: None,
+                y_err_pos: None,
             });
         });
         finish_plot(render_figure_terminal())?;
@@ -14344,6 +14640,8 @@ fn builtin_bar(args: Vec<Value>) -> Result<Value, ScriptError> {
                     color,
                     style: LineStyle::Solid,
                     kind: rustlab_plot::PlotKind::Bar,
+                    y_err_neg: None,
+                    y_err_pos: None,
                 });
             }
         });
@@ -14580,11 +14878,10 @@ fn builtin_gram(args: Vec<Value>) -> Result<Value, ScriptError> {
     Ok(Value::Matrix(w.into()))
 }
 
-/// Internal CARE solver: A'P + PA - PBR⁻¹B'P + Q = 0 via Hamiltonian eigendecomposition.
 /// Eigenvectors (2n×n) of the `n` stable eigenvalues (`Re λ < 0`) of the
 /// Hamiltonian `ham`, most negative real part first. Shared by `lqr` and
-/// `care`; the columns come from the Schur form, so repeated stable
-/// eigenvalues (identical decoupled subsystems) get independent vectors.
+/// `care`; columns come from the dense eigendecomposition (Schur-based),
+/// so repeated stable eigenvalues get independent vectors.
 fn hamiltonian_stable_basis(ham: &CMatrix, n: usize, name: &str) -> Result<CMatrix, ScriptError> {
     let (vals, vecs) = rustlab_core::dense_eig::eig(ham, true).map_err(|e| {
         ScriptError::type_err(format!("{name}: Hamiltonian eigenvalues failed: {e}"))
@@ -14598,7 +14895,6 @@ fn hamiltonian_stable_basis(ham: &CMatrix, n: usize, name: &str) -> Result<CMatr
             stable.len()
         )));
     }
-    // Most negative real part first, for a deterministic column order.
     stable.sort_by(|&a, &b| vals[a].re.total_cmp(&vals[b].re));
     let rows = ham.nrows();
     Ok(Array2::from_shape_fn((rows, n), |(i, c)| {
@@ -14606,13 +14902,44 @@ fn hamiltonian_stable_basis(ham: &CMatrix, n: usize, name: &str) -> Result<CMatr
     }))
 }
 
-fn solve_care(a: &CMatrix, b: &CMatrix, q: &CMatrix, r: &CMatrix) -> Result<CMatrix, ScriptError> {
-    let n = a.nrows();
-    let r_inv =
-        matrix_inv(r).map_err(|e| ScriptError::type_err(format!("care: R is singular: {}", e)))?;
-    let bt: CMatrix = b.t().mapv(|c| c.conj()).to_owned();
-    let g = mat_mul_cx(&mat_mul_cx(b, &r_inv), &bt);
+/// Symplectic eigenvectors for |λ| < 1 of the discrete Riccati matrix.
+fn symplectic_stable_basis(z: &CMatrix, n: usize, name: &str) -> Result<CMatrix, ScriptError> {
+    let (vals, vecs) = rustlab_core::dense_eig::eig(z, true).map_err(|e| {
+        ScriptError::type_err(format!("{name}: symplectic eigenvalues failed: {e}"))
+    })?;
+    let vecs = vecs.expect("eig returns vectors when asked");
+    let mut stable: Vec<(usize, f64)> = (0..vals.len())
+        .filter(|&k| vals[k].norm() < 1.0 - 1e-10)
+        .map(|k| (k, vals[k].norm()))
+        .collect();
+    if stable.len() < n {
+        return Err(ScriptError::type_err(format!(
+            "{name}: found only {} stable symplectic eigenvalues (need {n}); \
+             system may not be stabilizable",
+            stable.len()
+        )));
+    }
+    // Smallest magnitude first for a deterministic column order.
+    stable.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let rows = z.nrows();
+    Ok(Array2::from_shape_fn((rows, n), |(i, c)| {
+        vecs[[i, stable[c].0]]
+    }))
+}
 
+/// CARE via Hamiltonian eigendecomposition (no cross term; caller absorbs N).
+fn solve_care_core(
+    a: &CMatrix,
+    b: &CMatrix,
+    q: &CMatrix,
+    r: &CMatrix,
+    r_inv: &CMatrix,
+    name: &str,
+) -> Result<CMatrix, ScriptError> {
+    let n = a.nrows();
+    let _ = r; // R enters through r_inv / caller validation
+    let bt: CMatrix = b.t().mapv(|c| c.conj()).to_owned();
+    let g = mat_mul_cx(&mat_mul_cx(b, r_inv), &bt);
     let two_n = 2 * n;
     let mut ham: CMatrix = Array2::zeros((two_n, two_n));
     for i in 0..n {
@@ -14623,29 +14950,88 @@ fn solve_care(a: &CMatrix, b: &CMatrix, q: &CMatrix, r: &CMatrix) -> Result<CMat
             ham[[n + i, n + j]] = -a[[j, i]].conj();
         }
     }
-    let v_mat = hamiltonian_stable_basis(&ham, n, "care")?;
-    let mut v1: CMatrix = Array2::zeros((n, n));
-    let mut v2: CMatrix = Array2::zeros((n, n));
-    for i in 0..n {
-        for j in 0..n {
-            v1[[i, j]] = v_mat[[i, j]];
-            v2[[i, j]] = v_mat[[n + i, j]];
+    let v_mat = hamiltonian_stable_basis(&ham, n, name)?;
+    basis_to_riccati(&v_mat, n, name)
+}
+
+fn solve_care(a: &CMatrix, b: &CMatrix, q: &CMatrix, r: &CMatrix) -> Result<CMatrix, ScriptError> {
+    let r_inv =
+        matrix_inv(r).map_err(|e| ScriptError::type_err(format!("care: R is singular: {e}")))?;
+    solve_care_core(a, b, q, r, &r_inv, "care")
+}
+
+/// DARE via symplectic eigendecomposition when A is invertible; otherwise
+/// value iteration. Shared by `dlqr` and `dare`.
+fn solve_dare_core(
+    a: &CMatrix,
+    b: &CMatrix,
+    q: &CMatrix,
+    r: &CMatrix,
+    name: &str,
+) -> Result<CMatrix, ScriptError> {
+    let n = a.nrows();
+    if a.ncols() != n {
+        return Err(ScriptError::type_err(format!("{name}: A must be square")));
+    }
+    match matrix_inv(a) {
+        Ok(a_inv) => {
+            // Symplectic form (Laub):
+            //   Z = [ A + G A^{-H} Q ,  −G A^{-H} ;
+            //        −A^{-H} Q       ,   A^{-H}   ]
+            // with G = B R⁻¹ B'.
+            let r_inv = matrix_inv(r)
+                .map_err(|e| ScriptError::type_err(format!("{name}: R is singular: {e}")))?;
+            let bt: CMatrix = b.t().mapv(|c| c.conj()).to_owned();
+            let g = mat_mul_cx(&mat_mul_cx(b, &r_inv), &bt);
+            let a_inv_h: CMatrix = a_inv.t().mapv(|c| c.conj()).to_owned();
+            let aih_q = mat_mul_cx(&a_inv_h, q);
+            let g_aih = mat_mul_cx(&g, &a_inv_h);
+            let g_aih_q = mat_mul_cx(&g, &aih_q);
+            let two_n = 2 * n;
+            let mut z: CMatrix = Array2::zeros((two_n, two_n));
+            for i in 0..n {
+                for j in 0..n {
+                    z[[i, j]] = a[[i, j]] + g_aih_q[[i, j]];
+                    z[[i, n + j]] = -g_aih[[i, j]];
+                    z[[n + i, j]] = -aih_q[[i, j]];
+                    z[[n + i, n + j]] = a_inv_h[[i, j]];
+                }
+            }
+            let v_mat = symplectic_stable_basis(&z, n, name)?;
+            basis_to_riccati(&v_mat, n, name)
+        }
+        Err(_) => solve_dare_value_iteration(a, b, q, r, name),
+    }
+}
+
+fn solve_dare_value_iteration(
+    a: &CMatrix,
+    b: &CMatrix,
+    q: &CMatrix,
+    r: &CMatrix,
+    name: &str,
+) -> Result<CMatrix, ScriptError> {
+    let n = a.nrows();
+    let at: CMatrix = a.t().mapv(|c| c.conj()).to_owned();
+    let bt: CMatrix = b.t().mapv(|c| c.conj()).to_owned();
+    let mut p = q.clone();
+    for _ in 0..5000 {
+        let pb = mat_mul_cx(&p, b);
+        let s_inv = matrix_inv(&(r.clone() + mat_mul_cx(&bt, &pb)))
+            .map_err(|e| ScriptError::type_err(format!("{name}: (R+B'PB) singular: {e}")))?;
+        let pa = mat_mul_cx(&p, a);
+        let k = mat_mul_cx(&s_inv, &mat_mul_cx(&bt, &pa));
+        let p_new = mat_mul_cx(&at, &pa) - mat_mul_cx(&mat_mul_cx(&at, &pb), &k) + q.clone();
+        let diff: f64 = (0..n)
+            .flat_map(|i| (0..n).map(move |j| (i, j)))
+            .map(|(i, j)| (p_new[[i, j]] - p[[i, j]]).norm())
+            .fold(0.0_f64, f64::max);
+        p = p_new;
+        if diff < 1e-12 {
+            break;
         }
     }
-    let p_cx = mat_mul_cx(
-        &v2,
-        &matrix_inv(&v1).map_err(|e| {
-            ScriptError::type_err(format!("care: eigenvector matrix singular: {}", e))
-        })?,
-    );
-    let mut p: CMatrix = Array2::zeros((n, n));
-    for i in 0..n {
-        for j in 0..n {
-            let v = (p_cx[[i, j]] + p_cx[[j, i]].conj()) / 2.0;
-            p[[i, j]] = Complex::new(v.re, 0.0);
-        }
-    }
-    Ok(p)
+    Ok(hermitize_real(&p))
 }
 
 /// care(A, B, Q, R) — solves A'P + PA - PBR⁻¹B'P + Q = 0 for P.
@@ -14658,37 +15044,16 @@ fn builtin_care(args: Vec<Value>) -> Result<Value, ScriptError> {
     Ok(Value::Matrix(solve_care(&a, &b, &q, &r)?.into()))
 }
 
-/// dare(A, B, Q, R) — solves P = A'PA - A'PB*(R+B'PB)⁻¹*B'PA + Q via value iteration.
+/// dare(A, B, Q, R) — solves the discrete algebraic Riccati equation for P.
 fn builtin_dare(args: Vec<Value>) -> Result<Value, ScriptError> {
     check_args("dare", &args, 4)?;
     let a = to_cmatrix_arg(&args[0], "dare", "A")?;
     let b = to_cmatrix_arg(&args[1], "dare", "B")?;
     let q = to_cmatrix_arg(&args[2], "dare", "Q")?;
     let r = to_cmatrix_arg(&args[3], "dare", "R")?;
-    let n = a.nrows();
-    if a.ncols() != n {
-        return Err(ScriptError::type_err("dare: A must be square".to_string()));
-    }
-    let at: CMatrix = a.t().mapv(|c| c.conj()).to_owned();
-    let bt: CMatrix = b.t().mapv(|c| c.conj()).to_owned();
-    let mut p = q.clone();
-    for _ in 0..1000 {
-        let pb = mat_mul_cx(&p, &b);
-        let s_inv = matrix_inv(&(r.clone() + mat_mul_cx(&bt, &pb)))
-            .map_err(|e| ScriptError::type_err(format!("dare: (R+B'PB) singular: {}", e)))?;
-        let pa = mat_mul_cx(&p, &a);
-        let k = mat_mul_cx(&s_inv, &mat_mul_cx(&bt, &pa));
-        let p_new = mat_mul_cx(&at, &pa) - mat_mul_cx(&mat_mul_cx(&at, &pb), &k) + q.clone();
-        let diff: f64 = (0..n)
-            .flat_map(|i| (0..n).map(move |j| (i, j)))
-            .map(|(i, j)| (p_new[[i, j]] - p[[i, j]]).norm())
-            .fold(0.0_f64, f64::max);
-        p = p_new;
-        if diff < 1e-10 {
-            break;
-        }
-    }
-    Ok(Value::Matrix(p.into()))
+    Ok(Value::Matrix(
+        solve_dare_core(&a, &b, &q, &r, "dare")?.into(),
+    ))
 }
 
 /// place(A, B, poles) — Ackermann's formula (SISO only).

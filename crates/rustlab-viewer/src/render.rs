@@ -78,6 +78,59 @@ pub fn render_series(ui: &mut egui_plot::PlotUi, series: &WireSeries) {
                 .name(&series.label);
             ui.points(pts);
         }
+        WirePlotKind::ErrorBar => {
+            let neg = series.y_err_neg.as_deref().unwrap_or(&[]);
+            let pos = series.y_err_pos.as_deref().unwrap_or(&[]);
+            let n = series.x.len().min(series.y.len()).min(neg.len()).min(pos.len());
+            let half = if n >= 2 {
+                let mut gaps: Vec<f64> = series.x[..n]
+                    .windows(2)
+                    .map(|w| (w[1] - w[0]).abs())
+                    .filter(|g| *g > 1e-15)
+                    .collect();
+                if gaps.is_empty() {
+                    0.1
+                } else {
+                    gaps.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                    (gaps[gaps.len() / 2] * 0.25).max(1e-6)
+                }
+            } else {
+                0.1
+            };
+            for i in 0..n {
+                let (xi, yi) = (series.x[i], series.y[i]);
+                let lo = yi - neg[i].abs();
+                let hi = yi + pos[i].abs();
+                ui.line(Line::new(PlotPoints::new(vec![[xi, lo], [xi, hi]])).color(color));
+                ui.line(
+                    Line::new(PlotPoints::new(vec![
+                        [xi - half, lo],
+                        [xi + half, lo],
+                    ]))
+                    .color(color),
+                );
+                ui.line(
+                    Line::new(PlotPoints::new(vec![
+                        [xi - half, hi],
+                        [xi + half, hi],
+                    ]))
+                    .color(color),
+                );
+            }
+            for run in finite_runs(&points) {
+                let mut line = Line::new(PlotPoints::new(run))
+                    .color(color)
+                    .name(&series.label);
+                if matches!(series.style, WireLineStyle::Dashed) {
+                    line = line.style(egui_plot::LineStyle::dashed_dense());
+                }
+                ui.line(line);
+            }
+            let pts = Points::new(PlotPoints::new(points))
+                .color(color)
+                .radius(3.0_f32);
+            ui.points(pts);
+        }
     }
 }
 

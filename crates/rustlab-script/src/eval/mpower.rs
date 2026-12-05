@@ -78,9 +78,8 @@ fn integer_power(a: &CMatrix, k: i64) -> Result<CMatrix, String> {
         return Ok(eye(a.nrows()));
     }
     let (mut base, mut exp) = if k < 0 {
-        let inv = matrix_inv(a).map_err(|e| {
-            format!("^: cannot raise a singular matrix to a negative power ({e})")
-        })?;
+        let inv = matrix_inv(a)
+            .map_err(|e| format!("^: cannot raise a singular matrix to a negative power ({e})"))?;
         (inv, (-k) as u64)
     } else {
         (a.to_owned(), k as u64)

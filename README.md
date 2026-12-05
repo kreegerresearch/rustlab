@@ -471,7 +471,7 @@ rustlab ships with 401 builtins. Here are the most commonly used; see [`docs/qui
 | **DSP — IIR** | `butterworth_lowpass`, `butterworth_highpass`, `filtfilt` |
 | **DSP — FFT** | `fft`, `ifft`, `fftshift`, `fftfreq`, `spectrum`, `convolve`, `upfirdn`, `freqz` |
 | **Fixed-point** | `qfmt`, `quantize`, `qadd`, `qmul`, `qconv`, `snr` |
-| **Control systems** | `tf`, `ss`, `pole`, `zero`, `bode`, `step`, `margin`, `rlocus`, `lqr`, `ctrb`, `obsv`, `care`, `dare`, `place` |
+| **Control systems** | `tf`, `ss`, `pole`, `zero`, `bode`, `step`, `margin`, `rlocus`, `lqr`, `dlqr`, `ctrb`, `obsv`, `care`, `dare`, `place` |
 | **ML / activation** | `softmax`, `relu`, `gelu`, `layernorm` |
 | **Plotting** | `plot`, `stem`, `bar`, `scatter`, `hline`/`yline`, `plotdb`, `imagesc`, `subplot`, `hold`, `figure`, `legend`, `savefig` |
 | **Live plotting** | `figure_live`, `plot_update`, `figure_draw`, `figure_close`, `mag2db` |

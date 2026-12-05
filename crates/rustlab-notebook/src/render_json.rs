@@ -459,6 +459,8 @@ mod tests {
             color: SeriesColor::Blue,
             style: rustlab_plot::LineStyle::Solid,
             kind: rustlab_plot::PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
         let blocks = vec![Rendered::Code {
             source: "plot([0 1 2], [0 1 .5])".to_string(),

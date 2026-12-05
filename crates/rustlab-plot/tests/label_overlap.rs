@@ -23,6 +23,8 @@ fn line(x0: f64, x1: f64, y0: f64, y1: f64) -> Series {
         color: SeriesColor::Cyan,
         style: LineStyle::Solid,
         kind: PlotKind::Line,
+        y_err_neg: None,
+        y_err_pos: None,
     }
 }
 

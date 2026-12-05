@@ -215,10 +215,10 @@ A `Tensor3` is a complex `(m, n, p)` array — `m` rows, `n` columns, `p` pages.
 | `squeeze(A)` | Drop singleton dims → Matrix / Vector / Scalar; non-Tensor3 inputs pass through |
 | `size(A)` / `size(A, 3)` | `[m, n, p]`; `size(A, 3)` is 1 for a 2-D value |
 | `ndims(A)` | `3` for Tensor3, `2` otherwise (Octave convention) |
-| `A(:, :, k)` | Page slice → Matrix(m, n) |
-| `A(i, :, :)` / `A(:, j, :)` | First- / second-axis slice → Matrix(n, p) / Matrix(m, p). Every singleton is dropped; MATLAB returns `1×n×p` / `m×1×p` and needs `squeeze` (which passes a matrix through here) |
-| `A(i, j, :)` / `A(i, :, k)` / `A(:, j, k)` | 1-D row of p / 1-D row of n / `m×1` column |
-| `A(1:2, :, :)`, `A(:, :, 1:2)` | Ranges keep rank 3 when two or more axes select several elements; a one-element range drops like a scalar |
+| `A(:, :, k)` | Page slice → Matrix(m, n) (trailing singleton dropped, MATLAB) |
+| `A(i, :, :)` / `A(:, j, :)` | First- / second-axis slice → `1×n×p` / `m×1×p` Tensor3 (MATLAB). `squeeze` → Matrix(n, p) / Matrix(m, p) |
+| `A(i, j, :)` / `A(i, :, k)` / `A(:, j, k)` | `1×1×p` Tensor3 / `1×n` matrix / `m×1` column |
+| `A(1:2, :, :)`, `A(:, :, 1:2)` | Ranges keep rank 3 when two or more axes select several elements; a one-element range matches a scalar index |
 | `A(:)` / `A(k)` / `A(idx)` / `A(mask)` | Linear, column-major (`i` fastest, then `j`, then `k`). `A(:)` is a column; `A(T > 0)` (same-size 0/1 Tensor3) is a column |
 | `A(i, j)` | Two subscripts fold the pages: `j` in `1:n*p` (MATLAB) |
 | `A(i, :, :) = M`, `A(:, :, k) = M`, `A(i, j, :) = v`, `A(idx) = v`, `A(mask) = 0` | Assignment takes the same subscripts; `M` has the slice's shape, `v` may be a row or a column, a scalar broadcasts. No growth past the end and no two-subscript write (MATLAB has both) |
@@ -235,7 +235,7 @@ A `Tensor3` is a complex `(m, n, p)` array — `m` rows, `n` columns, `p` pages.
 ```r
 T = reshape(1:24, 2, 3, 4)
 page = T(:, :, 2)              # Matrix(2, 3)
-slab = T(2, :, :)              # Matrix(3, 4) — no double loop, no squeeze
+slab = T(2, :, :)              # Tensor3(1, 3, 4); squeeze(slab) → Matrix(3, 4)
 U = zeros3(2, 2, 3)
 U(:, :, 2) = [1, 2; 3, 4]      # page assignment
 ```
@@ -398,13 +398,16 @@ Examples: `examples/finance/*.rlab`, notebook `examples/notebooks/dcf.md`.
 | `pole(G)` | Poles of a transfer function |
 | `zero(G)` | Zeros of a transfer function |
 | `ss(G)` / `ss(A, B, C, D)` | Convert TF to state-space (observable canonical form), or build SS directly from matrices |
+| `c2d(sys, Ts [, method])` / `c2d(A,B,C,D,Ts [, method])` / `c2d(num,den,Ts [, method])` | Continuous→discrete. Methods `"zoh"` (default), `"foh"`, `"tustin"` (+ optional prewarp rad/s), `"matched"` (SISO). `tf`/`ss` do not store `Ts`. |
+| `d2c(sys, Ts [, method])` / `d2c(Ad,Bd,Cd,Dd,Ts [, method])` / `d2c(numd,dend,Ts [, method])` | Discrete→continuous. Methods `"zoh"` (default; `logm`, errors on negative-real eigs), `"tustin"`. `Ts` always required. |
 | `ctrb(A, B)` | Controllability matrix |
 | `obsv(A, C)` | Observability matrix |
 | `bode(sys)` | Bode plot in terminal |
 | `nyquist(sys)` / `nyquist(sys, w)` / `nyquist(sys, "pos-only")` / `[re, im, w] = nyquist(sys)` | Nyquist plot of L(jω) (closed contour, -1 marker, equal aspect, auto densification near -1). Accepts tf or ss. |
 | `step(sys)` | Step response plot in terminal |
 | `margin(sys)` | Gain and phase margins |
-| `lqr(A, B, Q, R)` | LQR optimal gain matrix K |
+| `lqr(A, B, Q, R[, N])` / `lqr(sys, Q, R[, N])` | Continuous LQR: `[K,S,P]`, u = −Kx |
+| `dlqr(A, B, Q, R[, N])` | Discrete LQR: `[K,S,P]`, solves DARE |
 | `rlocus(sys)` | Root locus plot in terminal |
 
 ---
@@ -618,7 +621,7 @@ A matrix is one numeric column per matrix column (`A` → `A1`, `A2`, …). A ve
 | `ijk2k(i, j, kk, ny, nx)` | 3-D version: `k = ((kk-1)*nx + (j-1))*ny + i` |
 | `k2ijk(k, ny, nx)` | `[i, j, kk] = k2ijk(k, ny, nx)` — inverse of `ijk2k` |
 | `full(S)` | Convert sparse to dense (identity for dense inputs) |
-| `S(rows, cols)` | Sparse submatrix when more than one row and more than one column are selected (no densify, O(nnz)); `S(i, j)` is the element; a single row or column is dense (`S(k, :)` a row, `S(:, k)` an `N×1` column) |
+| `S(rows, cols)` | Sparse submatrix for every two-subscript selection except a scalar element (no densify, O(nnz)); `S(i, j)` is the element; `S(k, :)` / `S(:, k)` stay sparse (MATLAB). Use `full(...)` for a dense row/column |
 | `nnz(S)` | Number of stored non-zero entries |
 | `issparse(x)` | 1 if sparse, 0 otherwise |
 | `nonzeros(S)` | Vector of non-zero values in storage order |
@@ -686,6 +689,7 @@ Mixed sparse+dense pairs auto-promote to dense.
 | `plot(x1, y1, x2, y2, ...)` | One series per pair. A line spec (`r`, `b--`, `ko`) may follow a pair. A dangling x is an error. `plot(y1, y2)` is one pair |
 | `plot(v, "color", "r", "label", "name", "style", "dashed")` | Key-value options; colors: `r g b c m y k w` or full names |
 | `stem(v)` / `stem(v, "title")` | Stem plot |
+| `errorbar(y, e)` / `errorbar(x, y, e)` / `errorbar(x, y, neg, pos)` | Vertical error bars with caps; style/color like `plot()` |
 | `bar(y)` / `bar(x, y)` / `bar(y, "title")` | Bar chart |
 | `bar(labels, y)` / `bar(labels, y, "title")` | Categorical bar chart (labels is a string array) |
 | `bar(M)` / `bar(x, M)` / `bar(x, M, "title")` | Grouped bar chart (each column = group) |

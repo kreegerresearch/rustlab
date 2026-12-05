@@ -2438,7 +2438,7 @@ v(6) = 99       % grows v = [0, 0, 7, 0, 0, 99]
 
 ## Rank-3 Tensors
 
-A `Tensor3` is a complex 3-dimensional array of shape `(m, n, p)` — `m` rows, `n` columns, `p` pages. Elements use 1-based indexing `A(i, j, k)`. A slice drops its singleton dimensions: `A(:, :, k)` is an `m×n` Matrix and `A(i, :, :)` an `n×p` Matrix (MATLAB returns `1×n×p`; see [Indexing and assignment](#indexing-and-assignment)).
+A `Tensor3` is a complex 3-dimensional array of shape `(m, n, p)` — `m` rows, `n` columns, `p` pages. Elements use 1-based indexing `A(i, j, k)`. Slices keep leading / middle singletons and drop only trailing ones, as in MATLAB: `A(:, :, k)` is an `m×n` Matrix and `A(i, :, :)` is `1×n×p` (use `squeeze` for the `n×p` matrix; see [Indexing and assignment](#indexing-and-assignment)).
 
 **Conventions and limitations:**
 - All Tensor3 storage is complex (`C64`); real values are stored with imaginary part 0.
@@ -2468,22 +2468,21 @@ Create an m×n×p tensor with samples drawn from the standard normal `N(0, 1)`.
 
 ### Indexing and assignment
 
-Three subscripts drop **every** singleton dimension of the result. MATLAB keeps them, so `T(i, :, :)` is `1×n×p` there and needs `squeeze`. In rustlab it is already an `n×p` matrix. `squeeze` exists and passes a matrix through, so `squeeze(T(i, :, :))` gives the same matrix in both.
+Three subscripts keep leading / middle singletons and drop only **trailing** singletons, matching MATLAB. `T(i, :, :)` is `1×n×p`; `squeeze(T(i, :, :))` is the `n×p` matrix.
 
 Shapes for `T = reshape(1:24, 2, 3, 4)` (`m, n, p = 2, 3, 4`):
 
-| Read | rustlab | MATLAB |
-|---|---|---|
-| `T(i, :, :)`, `T(end, :, :)` | `n×p` matrix, `M(j, k) = T(i, j, k)` | `1×n×p`; `squeeze` gives `n×p` |
-| `T(i:i, :, :)` (one-element range) | `n×p` matrix | `1×n×p` |
-| `T(:, j, :)` | `m×p` matrix | `m×1×p`; `squeeze` gives `m×p` |
-| `T(:, :, k)`, `T(:, :, end)` | `m×n` matrix | `m×n` |
-| `T(1:2, :, :)`, `T(:, :, 1:2)`, `T(:, 1:2, 2:3)` | Tensor3 of the selected sizes | same |
-| `T(:, :, :)` | the whole Tensor3 | same |
-| `T(:, j, k)` | `m×1` column | `m×1` |
-| `T(i, :, k)` | 1-D row of `n` | `1×n` |
-| `T(i, j, :)` | 1-D row of `p` | `1×1×p`; `squeeze` gives `p×1` (rustlab's `squeeze` keeps the row) |
-| `T(i, j, k)`, `T(end, end, end)` | scalar | scalar |
+| Read | rustlab (= MATLAB) |
+|---|---|
+| `T(i, :, :)`, `T(end, :, :)`, `T(i:i, :, :)` | `1×n×p` Tensor3; `squeeze` → `n×p` |
+| `T(:, j, :)` | `m×1×p` Tensor3; `squeeze` → `m×p` |
+| `T(:, :, k)`, `T(:, :, end)` | `m×n` matrix (trailing singleton dropped) |
+| `T(1:2, :, :)`, `T(:, :, 1:2)`, `T(:, 1:2, 2:3)` | Tensor3 of the selected sizes |
+| `T(:, :, :)` | the whole Tensor3 |
+| `T(:, j, k)` | `m×1` column |
+| `T(i, :, k)` | `1×n` matrix |
+| `T(i, j, :)` | `1×1×p` Tensor3; `squeeze` → length-`p` vector (MATLAB's `squeeze` gives `p×1`) |
+| `T(i, j, k)`, `T(end, end, end)` | scalar |
 | `T(:, [true, false, true], 1)`, `T(:, :, logical(v))` | a logical subscript selects on that axis, same shape rules | same |
 | `T(:)` | `m·n·p × 1` column, column-major (`i` fastest, then `j`, then `k`) | same |
 | `T(k)`, `T(end)`, `T(end-1)` | scalar at that column-major position | same |
@@ -2500,8 +2499,8 @@ T = reshape(1:24, 2, 3, 4)
 T(1, 1, 1)            # → 1
 T(2, 3, 4)            # → 24
 page2 = T(:, :, 2)    # Matrix(2, 3)
-row1 = T(1, :, :)     # Matrix(3, 4) — no squeeze needed
-col2 = T(:, 2, :)     # Matrix(2, 4)
+row1 = T(1, :, :)     # Tensor3(1, 3, 4); squeeze(row1) → Matrix(3, 4)
+col2 = T(:, 2, :)     # Tensor3(2, 1, 4); squeeze(col2) → Matrix(2, 4)
 chunk = T(:, :, 1:2)  # Tensor3(2, 3, 2)
 big = T(T > 20)       # Matrix(4, 1): 21, 22, 23, 24
 ```
@@ -2607,7 +2606,7 @@ Sparse storage keeps only non-zero entries, enabling O(nnz) operations on matric
 The product of two sparse matrices is sparse, as in MATLAB (`S1 * S2`, `R' * R`, `P' * S * P`; since 0.3.88 — it used to be dense). It is computed row by row without a dense intermediate; entries that cancel to exactly zero are not stored. `sparse * dense` and `dense * sparse` are dense.
 
 ### Indexing a sparse matrix
-`S(i, j)` with two scalars is the element. `S(rows, cols)` that selects more than one row **and** more than one column returns a **sparse** matrix, gathered from the stored entries in O(nnz + selected entries) without densifying; subscripts may be vectors, ranges with `end`, `:`, or logical masks, in any order and with repeats, as on a dense matrix. The ordering hint of a `laplacian_*` matrix is not carried over. A single row or column is dense: `S(k, :)` is a row and `S(:, k)` an `N×1` column, the same shapes as on a dense matrix. (MATLAB returns sparse there too.)
+`S(i, j)` with two scalars is the element (a dense scalar). Every other two-subscript selection returns a **sparse** matrix — including a single row `S(k, :)`, a single column `S(:, k)`, empty `S(:, [])`, and multi-row / multi-column blocks — gathered from the stored entries in O(nnz + selected entries) without densifying the whole operator. Subscripts may be vectors, ranges with `end`, `:`, or logical masks, in any order and with repeats, as on a dense matrix. The ordering hint of a `laplacian_*` matrix is not carried over. Use `full(S(k, :))` when a dense row is required.
 
 Symmetric Dirichlet elimination keeps a pinned Laplacian SPD, so Cholesky applies:
 ```
@@ -3341,6 +3340,24 @@ stem(real(h), "Impulse Response")
 stem(n, h, "color", "red", "label", "h[n]")
 ```
 
+### `errorbar(y, e)` / `errorbar(x, y, e)` / `errorbar(x, y, neg, pos)`
+Line plot with vertical error whiskers and caps (MATLAB-compatible forms).
+
+- `errorbar(y, e)` — `y` vs sample indices `0..n-1`, symmetric errors `e`
+- `errorbar(x, y, e)` — explicit `x`, symmetric errors
+- `errorbar(x, y, neg, pos)` — asymmetric lower / upper lengths
+
+Lengths of `x`, `y`, and the error vector(s) must match. Error lengths are taken in absolute value. Optional style / colour / `"label"` / title arguments follow the same rules as `plot()` (including MATLAB `LineSpec` strings such as `"r--"`). Series colours come from the theme colour cycle (or an explicit colour); whiskers use that same colour. Works with `hold`, `subplot`, `legend`, `title`, `xlabel`, and `ylabel`. Auto axis limits pad the x range by the horizontal cap half-width (and fold whisker tips into the y span before the usual margin) so end caps stay inside the axes; an explicit `xlim` / `ylim` still wins. HTML / notebook Plotly output carries `error_y` with `array` / `arrayminus`.
+```
+x = 1:5;
+y = [1.0, 2.1, 1.8, 2.9, 2.4];
+e = [0.2, 0.15, 0.25, 0.1, 0.2];
+errorbar(x, y, e, "r", "label", "mean");
+title("Measurements");
+xlabel("trial");
+ylabel("value");
+```
+
 ### `plotdb(Hz [, title])`
 Frequency response in dB. `Hz` is the 2×n matrix returned by `freqz()` or `spectrum()`.
 - x-axis: frequency in Hz
@@ -4014,6 +4031,59 @@ L   = tf(sys.A, sys.B, K, 0)
 nyquist(L)                    % locus skirts the unit circle around -1
 ```
 
+### `c2d(sys, Ts)` / `c2d(A, B, C, D, Ts)` / `c2d(num, den, Ts)`
+
+Convert a continuous-time LTI system to discrete time.
+
+Rustlab already has `tf` / `ss` system objects, but they do **not** store a
+sample time, so `Ts` is always an argument (including for `d2c`). Supported
+forms:
+
+```
+sysd = c2d(sys, Ts)                         % tf or ss → same type
+sysd = c2d(sys, Ts, "zoh"|"foh"|"tustin"|"matched")
+sysd = c2d(sys, Ts, "tustin", w)            % prewarp at w rad/s
+sysd = c2d(sys, Ts, "prewarp", w)           % same as tustin + w
+[Ad, Bd, Cd, Dd] = c2d(A, B, C, D, Ts)
+[numd, dend] = c2d(num, den, Ts)
+```
+
+Methods:
+
+| Method | Notes |
+|---|---|
+| `"zoh"` (default) | Zero-order hold via the augmented-matrix `expm` |
+| `"foh"` | First-order (triangle) hold — Franklin / Octave form |
+| `"tustin"` | Bilinear; optional prewarp frequency (rad/s) |
+| `"matched"` | Pole-zero matching (SISO only); pads excess poles with $z=-1$ and matches DC gain (or a mid-band gain when the plant has an integrator) |
+
+Single-output ABCD form returns an `ss` value; single-output polynomial form
+returns a `tf`. `Ts` must be a positive finite scalar.
+
+```
+sys = ss(-2, 2, 1, 0);
+sysd = c2d(sys, 0.1);                  % ZOH
+[Ad, Bd, Cd, Dd] = c2d(-1, 1, 1, 0, 0.05, "tustin");
+[numd, dend] = c2d([1], [1, 0.4, 1], 0.1, "matched");
+```
+
+### `d2c(sys, Ts)` / `d2c(Ad, Bd, Cd, Dd, Ts)` / `d2c(numd, dend, Ts)`
+
+Convert a discrete-time LTI system to continuous time. Same calling forms as
+`c2d`. Because rustlab `tf` / `ss` values do not carry `Ts`, the sample time is
+**always required** (unlike MATLAB `d2c(sys)`).
+
+Methods: `"zoh"` (default) and `"tustin"` (optional prewarp). ZOH uses the
+matrix logarithm of the augmented discrete matrix; it errors clearly when that
+logarithm is undefined over the reals (zero or negative-real eigenvalues of
+`Ad` — try `"tustin"` or a different `Ts`).
+
+```
+[Ad, Bd, Cd, Dd] = c2d(A, B, C, D, Ts);
+[Ar, Br, Cr, Dr] = d2c(Ad, Bd, Cd, Dd, Ts);   % ≈ A,B,C,D
+sysc = d2c(sysd, Ts, "tustin");
+```
+
 ### `step(G)` / `step(G, t_end)` / `[y, t] = step(G)`
 
 Unit step response. Always plots; returns data as a tuple.
@@ -4042,24 +4112,49 @@ G = tf([1], [1, 0.5, 1, 0])
 fprintf("GM=%.1f dB  PM=%.1f deg\n", 20*log10(Gm), Pm)
 ```
 
-### `[K, S, e] = lqr(sys, Q, R)`
+### `[K, S, P] = lqr(A, B, Q, R[, N])` / `lqr(sys, Q, R[, N])`
 
-Linear-Quadratic Regulator — solves the continuous-time algebraic Riccati equation (CARE).
+Continuous-time Linear-Quadratic Regulator (MATLAB-compatible). Solves the CARE
+and returns the optimal state-feedback gain.
 
-- `sys` — StateSpace value from `ss()`
-- `Q` — n×n state weighting matrix (positive semi-definite)
-- `R` — m×m input weighting matrix (positive definite)
-- `K` — m×n optimal gain matrix: u = −K·x
-- `S` — n×n Riccati solution
-- `e` — closed-loop eigenvalues of (A − B·K)
+- `A`, `B` — plant matrices, or `sys` from `ss()`
+- `Q` — n×n state weight (Hermitian, positive semi-definite)
+- `R` — m×m input weight (Hermitian, **positive definite**)
+- `N` — optional n×m cross term (cost ∫(x′Qx + u′Ru + 2x′Nu) dt)
+- `K` — m×n gain with **u = −Kx**
+- `S` — n×n CARE solution
+- `P` — closed-loop eigenvalues `eig(A − B K)`
 
 ```
-sys = ss(tf([1], [1, 0, 0]))   % double integrator
-[K, S, e] = lqr(sys, eye(2), 1)
-% all Re(e) < 0 → closed-loop stable
+A = [0, 1; 0, 0]; B = [0; 1];
+[K, S, P] = lqr(A, B, eye(2), 1)
+% analytic: K = [1, sqrt(3)], all Re(P) < 0
+
+sys = ss(A, B, [1, 0], 0)
+[K, S, P] = lqr(sys, eye(2), 1, [0.1; 0.2])   % with cross term N
 ```
 
-Algorithm: Hamiltonian matrix eigendecomposition.
+Algorithm: absorb `N` into `(Ā, Q̄)`, then Hamiltonian eigendecomposition of
+`H = [Ā, −B R⁻¹ B′; −Q̄, −Ā′]`; `S = V₂ V₁⁻¹` from the stable invariant
+subspace. Errors match MATLAB wording when `R` is not positive definite or
+sizes disagree.
+
+### `[K, S, P] = dlqr(A, B, Q, R[, N])`
+
+Discrete-time LQR (MATLAB-compatible). Solves the DARE; **u = −Kx**.
+
+- Same `Q` / `R` / `N` conventions as `lqr`
+- `S` — DARE solution
+- `P` — closed-loop eigenvalues `eig(A − B K)` (stable when `|λ| < 1`)
+
+```
+Ts = 0.1;
+A = [1, Ts; 0, 1]; B = [0.5*Ts^2; Ts];
+[K, S, P] = dlqr(A, B, eye(2), 1)
+```
+
+Algorithm: absorb `N`, then symplectic eigendecomposition when `A` is
+invertible; value iteration otherwise. Shared with `dare`.
 
 ### `rlocus(G)`
 
@@ -5428,7 +5523,8 @@ Solve the Discrete Algebraic Riccati Equation: `P = A'PA - A'PB(R + B'PB)⁻¹B'
 ```
 P = dare(A, B, Q, R)
 ```
-- Uses value iteration (up to 1000 iterations, tolerance 1e-12).
+- Symplectic eigendecomposition when `A` is invertible; value iteration otherwise
+  (shared with `dlqr`).
 
 ### `place(A, B, poles)`
 Pole placement via Ackermann's formula (SISO systems only). Returns the state feedback gain vector K such that `eig(A - B*K)` matches the desired poles.

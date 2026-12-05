@@ -24,9 +24,11 @@ print(T(2, 3, 4))             # 24
 page2 = T(:, :, 2)
 print(size(page2))            # [2, 3]
 
-# Row/column slabs across the page axis
-row1 = T(1, :, :)             # Matrix (3, 4)
-col2 = T(:, 2, :)             # Matrix (2, 4)
+# Row/column slabs across the page axis (MATLAB keeps leading/middle singletons)
+row1 = T(1, :, :)             # Tensor3 (1, 3, 4); squeeze → Matrix (3, 4)
+col2 = T(:, 2, :)             # Tensor3 (2, 1, 4); squeeze → Matrix (2, 4)
+print(size(row1))             # [1, 3, 4]
+print(size(squeeze(row1)))    # [3, 4]
 
 # Range slice stays rank-3 if the result has >1 non-singleton dims
 T_first_two_pages = T(:, :, 1:2)

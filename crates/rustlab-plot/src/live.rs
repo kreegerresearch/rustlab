@@ -89,6 +89,8 @@ impl LiveFigure {
             color: SeriesColor::Cyan,
             style: LineStyle::Solid,
             kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
         });
     }
 
