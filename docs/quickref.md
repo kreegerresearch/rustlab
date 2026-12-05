@@ -394,7 +394,8 @@ stacked = cat(3, [1,2;3,4], [5,6;7,8])    # Tensor3(2, 2, 2)
 | `nyquist(sys)` / `nyquist(sys, w)` / `nyquist(sys, "pos-only")` / `[re, im, w] = nyquist(sys)` | Nyquist plot of L(jω) (closed contour, -1 marker, equal aspect, auto densification near -1). Accepts tf or ss. |
 | `step(sys)` | Step response plot in terminal |
 | `margin(sys)` | Gain and phase margins |
-| `lqr(A, B, Q, R)` | LQR optimal gain matrix K |
+| `lqr(A, B, Q, R[, N])` / `lqr(sys, Q, R[, N])` | Continuous LQR: `[K,S,P]`, u = −Kx |
+| `dlqr(A, B, Q, R[, N])` | Discrete LQR: `[K,S,P]`, solves DARE |
 | `rlocus(sys)` | Root locus plot in terminal |
 
 ---

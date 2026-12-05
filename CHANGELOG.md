@@ -6,6 +6,25 @@ several PRs while that version is current. **Breaking / behavior changes**
 get their own subsection with migration guidance — downstream script owners
 should re-validate against those entries when upgrading.
 
+## 0.3.117
+
+### Added
+- **MATLAB-compatible `lqr` / `dlqr`.** Continuous
+  `[K,S,P] = lqr(A,B,Q,R[,N])` and `lqr(sys,Q,R[,N])`, plus discrete
+  `[K,S,P] = dlqr(A,B,Q,R[,N])`. Gain convention **u = −Kx**; `S` is the
+  CARE/DARE solution; `P = eig(A−BK)`. Cross-term `N` uses the standard
+  `Ā = A − BR⁻¹N′`, `Q̄ = Q − NR⁻¹N′` reduction. `R` must be positive
+  definite (MATLAB-style error text). Continuous path: Hamiltonian
+  eigendecomposition; discrete: symplectic eigendecomposition when `A` is
+  invertible, value iteration otherwise (also used by `dare`). Notebook:
+  `examples/notebooks/lqr.md`.
+
+### Breaking / behavior changes
+- **`lqr` argument forms expanded.** Previously only `lqr(sys, Q, R)` was
+  accepted. Matrix forms and optional `N` are now valid; existing
+  `lqr(sys, Q, R)` scripts are unchanged. The third output is still the
+  closed-loop eigenvalues (MATLAB's `P` / older docs' `e`).
+
 ## 0.3.116
 
 ### Added

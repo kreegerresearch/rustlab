@@ -531,21 +531,20 @@ yaxis{ax}: {{ domain: [{y0:.4}, {y1:.4}], anchor: "{x_id}", automargin: true, ti
                     // the imagesc into the overlay's world frame (SVG already
                     // does this). Bare imagesc keeps Plotly's default cell
                     // indices so MATLAB `imagesc(C)` axes stay unchanged.
-                    let xy_fields = if let Some((x_lo, x_hi, y_lo, y_hi)) =
-                        overlay_world_bounds(panel)
-                    {
-                        let nrows = hm.z.len();
-                        let ncols = hm.z.first().map(|r| r.len()).unwrap_or(0);
-                        let x_edges = overlay_edge_coords(x_lo, x_hi, ncols);
-                        let y_edges = overlay_edge_coords(y_lo, y_hi, nrows);
-                        format!(
-                            ", x: {x}, y: {y}",
-                            x = json_f64_array(&x_edges),
-                            y = json_f64_array(&y_edges),
-                        )
-                    } else {
-                        String::new()
-                    };
+                    let xy_fields =
+                        if let Some((x_lo, x_hi, y_lo, y_hi)) = overlay_world_bounds(panel) {
+                            let nrows = hm.z.len();
+                            let ncols = hm.z.first().map(|r| r.len()).unwrap_or(0);
+                            let x_edges = overlay_edge_coords(x_lo, x_hi, ncols);
+                            let y_edges = overlay_edge_coords(y_lo, y_hi, nrows);
+                            format!(
+                                ", x: {x}, y: {y}",
+                                x = json_f64_array(&x_edges),
+                                y = json_f64_array(&y_edges),
+                            )
+                        } else {
+                            String::new()
+                        };
                     traces.push_str(&format!(
                         r#"{{ z: {z}{xy}, type: "heatmap", colorscale: "{cmap}", showscale: true{cbar}{zr}, xaxis: "{xa}", yaxis: "{ya}" }},
 "#,
@@ -1686,7 +1685,11 @@ mod tests {
         let mut fig = FigureState::new();
         let sp = fig.current_mut();
         sp.heatmap = Some(HeatmapData {
-            z: vec![vec![0.0, 1.0, 2.0], vec![3.0, 4.0, 5.0], vec![6.0, 7.0, 8.0]],
+            z: vec![
+                vec![0.0, 1.0, 2.0],
+                vec![3.0, 4.0, 5.0],
+                vec![6.0, 7.0, 8.0],
+            ],
             colorscale: "viridis".to_string(),
             kind: crate::figure::HeatmapKind::Imagesc,
             ..Default::default()

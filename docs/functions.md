@@ -4049,24 +4049,49 @@ G = tf([1], [1, 0.5, 1, 0])
 fprintf("GM=%.1f dB  PM=%.1f deg\n", 20*log10(Gm), Pm)
 ```
 
-### `[K, S, e] = lqr(sys, Q, R)`
+### `[K, S, P] = lqr(A, B, Q, R[, N])` / `lqr(sys, Q, R[, N])`
 
-Linear-Quadratic Regulator — solves the continuous-time algebraic Riccati equation (CARE).
+Continuous-time Linear-Quadratic Regulator (MATLAB-compatible). Solves the CARE
+and returns the optimal state-feedback gain.
 
-- `sys` — StateSpace value from `ss()`
-- `Q` — n×n state weighting matrix (positive semi-definite)
-- `R` — m×m input weighting matrix (positive definite)
-- `K` — m×n optimal gain matrix: u = −K·x
-- `S` — n×n Riccati solution
-- `e` — closed-loop eigenvalues of (A − B·K)
+- `A`, `B` — plant matrices, or `sys` from `ss()`
+- `Q` — n×n state weight (Hermitian, positive semi-definite)
+- `R` — m×m input weight (Hermitian, **positive definite**)
+- `N` — optional n×m cross term (cost ∫(x′Qx + u′Ru + 2x′Nu) dt)
+- `K` — m×n gain with **u = −Kx**
+- `S` — n×n CARE solution
+- `P` — closed-loop eigenvalues `eig(A − B K)`
 
 ```
-sys = ss(tf([1], [1, 0, 0]))   % double integrator
-[K, S, e] = lqr(sys, eye(2), 1)
-% all Re(e) < 0 → closed-loop stable
+A = [0, 1; 0, 0]; B = [0; 1];
+[K, S, P] = lqr(A, B, eye(2), 1)
+% analytic: K = [1, sqrt(3)], all Re(P) < 0
+
+sys = ss(A, B, [1, 0], 0)
+[K, S, P] = lqr(sys, eye(2), 1, [0.1; 0.2])   % with cross term N
 ```
 
-Algorithm: Hamiltonian matrix eigendecomposition.
+Algorithm: absorb `N` into `(Ā, Q̄)`, then Hamiltonian eigendecomposition of
+`H = [Ā, −B R⁻¹ B′; −Q̄, −Ā′]`; `S = V₂ V₁⁻¹` from the stable invariant
+subspace. Errors match MATLAB wording when `R` is not positive definite or
+sizes disagree.
+
+### `[K, S, P] = dlqr(A, B, Q, R[, N])`
+
+Discrete-time LQR (MATLAB-compatible). Solves the DARE; **u = −Kx**.
+
+- Same `Q` / `R` / `N` conventions as `lqr`
+- `S` — DARE solution
+- `P` — closed-loop eigenvalues `eig(A − B K)` (stable when `|λ| < 1`)
+
+```
+Ts = 0.1;
+A = [1, Ts; 0, 1]; B = [0.5*Ts^2; Ts];
+[K, S, P] = dlqr(A, B, eye(2), 1)
+```
+
+Algorithm: absorb `N`, then symplectic eigendecomposition when `A` is
+invertible; value iteration otherwise. Shared with `dare`.
 
 ### `rlocus(G)`
 
@@ -5435,7 +5460,8 @@ Solve the Discrete Algebraic Riccati Equation: `P = A'PA - A'PB(R + B'PB)⁻¹B'
 ```
 P = dare(A, B, Q, R)
 ```
-- Uses value iteration (up to 1000 iterations, tolerance 1e-12).
+- Symplectic eigendecomposition when `A` is invertible; value iteration otherwise
+  (shared with `dlqr`).
 
 ### `place(A, B, poles)`
 Pole placement via Ackermann's formula (SISO systems only). Returns the state feedback gain vector K such that `eig(A - B*K)` matches the desired poles.

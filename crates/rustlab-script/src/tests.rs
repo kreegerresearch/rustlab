@@ -5582,6 +5582,347 @@ R = 1
     }
 }
 
+// ─── MATLAB-compatible lqr / dlqr (matrix forms, N, discrete) ─────────────────
+
+#[cfg(test)]
+mod lqr_dlqr_matlab_tests {
+    use crate::eval::value::Value;
+    use crate::{lexer, parser, Evaluator};
+
+    fn eval_str(src: &str) -> Evaluator {
+        let src = format!("{}\n", src);
+        let tokens = lexer::tokenize(&src).unwrap();
+        let stmts = parser::parse(tokens).unwrap();
+        let mut ev = Evaluator::new();
+        for s in &stmts {
+            ev.exec_stmt(s).unwrap();
+        }
+        ev
+    }
+
+    fn try_eval(src: &str) -> Result<Evaluator, crate::error::ScriptError> {
+        let src = format!("{}\n", src);
+        let tokens = lexer::tokenize(&src).unwrap();
+        let stmts = parser::parse(tokens).unwrap();
+        let mut ev = Evaluator::new();
+        for s in &stmts {
+            ev.exec_stmt(s)?;
+        }
+        Ok(ev)
+    }
+
+    fn mat_re(ev: &Evaluator, name: &str) -> Vec<Vec<f64>> {
+        match ev.get(name).unwrap() {
+            Value::Matrix(m) => (0..m.nrows())
+                .map(|i| (0..m.ncols()).map(|j| m[[i, j]].re).collect())
+                .collect(),
+            other => panic!("expected matrix for '{name}', got {}", other.type_name()),
+        }
+    }
+
+    fn assert_close(got: f64, want: f64, tol: f64, label: &str) {
+        assert!(
+            (got - want).abs() < tol,
+            "{label}: got {got}, want {want} (tol {tol})"
+        );
+    }
+
+    /// Double integrator via matrices: analytical K = [1, √3], S = [√3, 1; 1, √3].
+    #[test]
+    fn lqr_matrix_form_double_integrator_matches_analytic() {
+        let ev = eval_str(
+            r#"
+A = [0, 1; 0, 0];
+B = [0; 1];
+Q = eye(2);
+R = 1;
+[K, S, P] = lqr(A, B, Q, R);
+"#,
+        );
+        let k = mat_re(&ev, "K");
+        let s = mat_re(&ev, "S");
+        assert_eq!(k.len(), 1);
+        assert_eq!(k[0].len(), 2);
+        assert_close(k[0][0], 1.0, 1e-8, "K(1)");
+        assert_close(k[0][1], 3.0_f64.sqrt(), 1e-8, "K(2)");
+        assert_close(s[0][0], 3.0_f64.sqrt(), 1e-8, "S(1,1)");
+        assert_close(s[0][1], 1.0, 1e-8, "S(1,2)");
+        assert_close(s[1][0], 1.0, 1e-8, "S(2,1)");
+        assert_close(s[1][1], 3.0_f64.sqrt(), 1e-8, "S(2,2)");
+        // Closed-loop poles Re = −√3/2
+        match ev.get("P").unwrap() {
+            Value::Vector(v) => {
+                assert_eq!(v.len(), 2);
+                for e in v.iter() {
+                    assert_close(e.re, -0.5 * 3.0_f64.sqrt(), 1e-7, "Re(P)");
+                }
+            }
+            other => panic!("P should be a vector, got {}", other.type_name()),
+        }
+    }
+
+    /// ss form and matrix form must agree bit-for-bit on the same plant.
+    #[test]
+    fn lqr_ss_and_matrix_forms_agree() {
+        let ev = eval_str(
+            r#"
+A = [0, 1; 0, 0];
+B = [0; 1];
+Q = eye(2);
+R = 1;
+[K1, S1, P1] = lqr(A, B, Q, R);
+[K2, S2, P2] = lqr(ss(A, B, [1, 0], 0), Q, R);
+dK = norm(K1 - K2);
+dS = norm(S1 - S2);
+"#,
+        );
+        match ev.get("dK").unwrap() {
+            Value::Scalar(d) => assert!(*d < 1e-12, "K mismatch {d}"),
+            other => panic!("expected scalar dK, got {}", other.type_name()),
+        }
+        match ev.get("dS").unwrap() {
+            Value::Scalar(d) => assert!(*d < 1e-12, "S mismatch {d}"),
+            other => panic!("expected scalar dS, got {}", other.type_name()),
+        }
+    }
+
+    /// Cross-term N: SciPy solve_continuous_are reference.
+    #[test]
+    fn lqr_with_cross_term_n_matches_reference() {
+        let ev = eval_str(
+            r#"
+A = [0, 1; 0, 0];
+B = [0; 1];
+Q = eye(2);
+R = 1;
+N = [0.1; 0.2];
+[K, S, P] = lqr(A, B, Q, R, N);
+"#,
+        );
+        let k = mat_re(&ev, "K");
+        let s = mat_re(&ev, "S");
+        assert_close(k[0][0], 1.0, 1e-7, "K(1)");
+        assert_close(k[0][1], 1.67332005, 1e-6, "K(2)");
+        assert_close(s[0][0], 1.67332005, 1e-6, "S(1,1)");
+        assert_close(s[0][1], 0.9, 1e-6, "S(1,2)");
+        assert_close(s[1][1], 1.47332005, 1e-6, "S(2,2)");
+        match ev.get("P").unwrap() {
+            Value::Vector(v) => {
+                for e in v.iter() {
+                    assert!(e.re < 0.0, "closed-loop must be stable, got {e}");
+                }
+            }
+            other => panic!("expected vector P, got {}", other.type_name()),
+        }
+    }
+
+    /// Inverted pendulum (angle/angle-rate), SciPy reference.
+    #[test]
+    fn lqr_inverted_pendulum_matches_reference() {
+        let ev = eval_str(
+            r#"
+g = 9.81; l = 1;
+A = [0, 1; g/l, 0];
+B = [0; 1/l];
+Q = diag([10, 1]);
+R = 1;
+[K, S, P] = lqr(A, B, Q, R);
+"#,
+        );
+        let k = mat_re(&ev, "K");
+        assert_close(k[0][0], 20.11708979, 1e-5, "K(1)");
+        assert_close(k[0][1], 6.42138455, 1e-5, "K(2)");
+        match ev.get("P").unwrap() {
+            Value::Vector(v) => {
+                for e in v.iter() {
+                    assert!(e.re < 0.0, "unstable closed-loop eig {e}");
+                }
+            }
+            other => panic!("expected vector P, got {}", other.type_name()),
+        }
+    }
+
+    /// CARE residual ≈ 0, S symmetric PSD, A−BK Hurwitz.
+    #[test]
+    fn lqr_riccati_residual_and_psd_identity() {
+        let ev = eval_str(
+            r#"
+A = [0, 1; 0, 0];
+B = [0; 1];
+Q = eye(2);
+R = 1;
+[K, S, P] = lqr(A, B, Q, R);
+resid = A' * S + S * A - S * B * (R \ (B' * S)) + Q;
+res_n = norm(resid, "fro");
+sym_n = norm(S - S', "fro");
+# PSD: eigenvalues of S ≥ 0
+se = eig(S);
+"#,
+        );
+        match ev.get("res_n").unwrap() {
+            Value::Scalar(r) => assert!(*r < 1e-8, "CARE residual {r}"),
+            other => panic!("expected scalar, got {}", other.type_name()),
+        }
+        match ev.get("sym_n").unwrap() {
+            Value::Scalar(r) => assert!(*r < 1e-10, "S not symmetric: {r}"),
+            other => panic!("expected scalar, got {}", other.type_name()),
+        }
+        match ev.get("se").unwrap() {
+            Value::Vector(v) => {
+                for e in v.iter() {
+                    assert!(e.re > -1e-10, "S eigenvalue not PSD: {e}");
+                }
+            }
+            Value::Matrix(m) => {
+                // `eig` may return a column / diagonal depending on nargout path.
+                for e in m.iter() {
+                    assert!(e.re > -1e-10, "S eigenvalue not PSD: {e}");
+                }
+            }
+            other => panic!("expected eig vector/matrix, got {}", other.type_name()),
+        }
+    }
+
+    #[test]
+    fn lqr_rejects_non_positive_definite_r() {
+        let err = match try_eval(
+            r#"
+A = [0, 1; 0, 0];
+B = [0; 1];
+[K, S, P] = lqr(A, B, eye(2), -1);
+"#,
+        ) {
+            Err(e) => e,
+            Ok(_) => panic!("R = -1 must fail"),
+        };
+        let msg = err.to_string();
+        assert!(
+            msg.to_lowercase().contains("positive definite")
+                || msg.to_lowercase().contains("positive-definite"),
+            "unexpected error: {msg}"
+        );
+    }
+
+    #[test]
+    fn lqr_rejects_dimension_mismatch() {
+        let err = match try_eval(
+            r#"
+A = [0, 1; 0, 0];
+B = [0; 1];
+[K, S, P] = lqr(A, B, eye(3), 1);
+"#,
+        ) {
+            Err(e) => e,
+            Ok(_) => panic!("Q wrong size must fail"),
+        };
+        let msg = err.to_string();
+        assert!(msg.contains("lqr"), "error should name lqr: {msg}");
+    }
+
+    #[test]
+    fn lqr_sys_with_n() {
+        let ev = eval_str(
+            r#"
+A = [0, 1; 0, 0];
+B = [0; 1];
+N = [0.1; 0.2];
+[K, S, P] = lqr(ss(A, B, [1, 0], 0), eye(2), 1, N);
+[K2, S2, P2] = lqr(A, B, eye(2), 1, N);
+d = norm(K - K2);
+"#,
+        );
+        match ev.get("d").unwrap() {
+            Value::Scalar(d) => assert!(*d < 1e-12, "ss+N vs matrix+N mismatch {d}"),
+            other => panic!("expected scalar, got {}", other.type_name()),
+        }
+    }
+
+    /// Discrete double-integrator (Ts = 0.1), SciPy solve_discrete_are reference.
+    #[test]
+    fn dlqr_double_integrator_matches_reference() {
+        let ev = eval_str(
+            r#"
+Ts = 0.1;
+A = [1, Ts; 0, 1];
+B = [0.5*Ts^2; Ts];
+Q = eye(2);
+R = 1;
+[K, S, P] = dlqr(A, B, Q, R);
+"#,
+        );
+        let k = mat_re(&ev, "K");
+        let s = mat_re(&ev, "S");
+        assert_close(k[0][0], 0.91707456, 1e-6, "K(1)");
+        assert_close(k[0][1], 1.63559619, 1e-6, "K(2)");
+        assert_close(s[0][0], 17.83493132, 1e-5, "S(1,1)");
+        assert_close(s[0][1], 10.0124922, 1e-5, "S(1,2)");
+        assert_close(s[1][1], 17.85658646, 1e-5, "S(2,2)");
+        match ev.get("P").unwrap() {
+            Value::Vector(v) => {
+                for e in v.iter() {
+                    assert!(e.norm() < 1.0, "discrete CL pole |λ|≥1: {e}");
+                }
+            }
+            other => panic!("expected vector P, got {}", other.type_name()),
+        }
+    }
+
+    #[test]
+    fn dlqr_with_cross_term_n_matches_reference() {
+        let ev = eval_str(
+            r#"
+Ts = 0.1;
+A = [1, Ts; 0, 1];
+B = [0.5*Ts^2; Ts];
+N = [0.05; 0.1];
+[K, S, P] = dlqr(A, B, eye(2), 1, N);
+"#,
+        );
+        let k = mat_re(&ev, "K");
+        let s = mat_re(&ev, "S");
+        assert_close(k[0][0], 0.92266564, 1e-6, "K(1)");
+        assert_close(k[0][1], 1.61601732, 1e-6, "K(2)");
+        assert_close(s[0][0], 17.51465805, 1e-5, "S(1,1)");
+        assert_close(s[1][1], 16.47573299, 1e-5, "S(2,2)");
+    }
+
+    #[test]
+    fn dlqr_dare_residual_near_zero() {
+        let ev = eval_str(
+            r#"
+A = [1, 1; 0, 1];
+B = [0; 1];
+Q = eye(2);
+R = 1;
+[K, S, P] = dlqr(A, B, Q, R);
+resid = A' * S * A - S - (A' * S * B) * ((R + B' * S * B) \ (B' * S * A)) + Q;
+res_n = norm(resid, "fro");
+"#,
+        );
+        match ev.get("res_n").unwrap() {
+            Value::Scalar(r) => assert!(*r < 1e-8, "DARE residual {r}"),
+            other => panic!("expected scalar, got {}", other.type_name()),
+        }
+    }
+
+    #[test]
+    fn dlqr_rejects_singular_r() {
+        let err = match try_eval(
+            r#"
+[K, S, P] = dlqr([1, 0; 0, 1], [1; 0], eye(2), 0);
+"#,
+        ) {
+            Err(e) => e,
+            Ok(_) => panic!("R = 0 must fail"),
+        };
+        let msg = err.to_string().to_lowercase();
+        assert!(
+            msg.contains("positive definite") || msg.contains("singular"),
+            "unexpected: {msg}"
+        );
+    }
+}
+
 // ─── atan2 / meshgrid tests ───────────────────────────────────────────────────
 
 #[cfg(test)]
