@@ -46,11 +46,12 @@ rustlab/
 ├── dev/
 │   └── plans/              # multi-phase development plans (see section below)
 ├── perf/                   # performance benchmarks and reports
-├── examples/               # 90 scripts organised by toolbox (one subdir per toolbox):
+├── examples/               # 95 scripts organised by toolbox (one subdir per toolbox):
 │   ├── language/           # syntax, lambdas, structs, save/load, TOML, profiling, chat_loop, vectorized_style, seeded_random_loop, logical arrays (18)
 │   ├── math/               # complex basics, trig/special, random, ML activations (4)
 │   ├── linalg/             # eig, matrix_ops, tensor3, rank, roots, linear_algebra, ind2sub (7)
 │   ├── stats/              # stats aggregates, all/any (2)
+│   ├── finance/            # compound growth/CAGR, loan amortization, NPV/IRR, DCF, sensitivity (5)
 │   ├── sparse/             # sparse solve, complex sparse LU, eigs, sparse vec/mat (4)
 │   ├── dsp/                # FIR/IIR, Kaiser, firpm, upfirdn, fixed-point (6)
 │   ├── spectral/           # fft, pwelch, spectrogram, cwt (4)
@@ -250,7 +251,7 @@ Any commit that adds or changes a builtin function, scripting construct, or CLI 
 
 1. **`docs/functions.md`** — add or update the function's section with its full signature, description, and at least one usage example.
 2. **REPL `HelpEntry`** — add a `HelpEntry { name, brief, detail }` record in `crates/rustlab-cli/src/commands/repl.rs`.
-3. **Toolbox assignment** — add the function name to exactly one `CategoryRow` in `CATEGORIES` (same file). The 12 toolboxes are `language`, `math`, `linalg`, `stats`, `sparse`, `dsp`, `spectral`, `controls`, `rf`, `pde`, `plot`, `audio` (see `TOOLBOXES` for display order). Pick the existing subcategory that fits, or add a new `CategoryRow` with a new subcategory string. The `help_coverage_tests` unit tests fail the build if a `HELP` entry has no toolbox or appears in more than one.
+3. **Toolbox assignment** — add the function name to exactly one `CategoryRow` in `CATEGORIES` (same file). The 13 toolboxes are `language`, `math`, `linalg`, `stats`, `finance`, `sparse`, `dsp`, `spectral`, `controls`, `rf`, `pde`, `plot`, `audio` (see `TOOLBOXES` for display order). Pick the existing subcategory that fits, or add a new `CategoryRow` with a new subcategory string. The `help_coverage_tests` unit tests fail the build if a `HELP` entry has no toolbox or appears in more than one.
 
 A feature is not done until a user can type `help foo` in the REPL and get a useful answer. Do not treat documentation as optional cleanup.
 
@@ -1649,7 +1650,7 @@ Window names: `"hann"`, `"hamming"`, `"blackman"`, `"rectangular"`, `"kaiser"`
    ```
 2. Register: `r.register("foo", builtin_foo);` in `with_defaults()`
 3. No grammar changes needed
-4. Add a `HelpEntry` in `crates/rustlab-cli/src/commands/repl.rs` and add the name to the appropriate `CategoryRow` in `CATEGORIES` (pick one of the 12 toolboxes: `language`, `math`, `linalg`, `stats`, `sparse`, `dsp`, `spectral`, `controls`, `rf`, `pde`, `plot`, `audio`) — required, not optional (see Workflow Rule 3). The `help_coverage_tests` unit tests fail if you skip this.
+4. Add a `HelpEntry` in `crates/rustlab-cli/src/commands/repl.rs` and add the name to the appropriate `CategoryRow` in `CATEGORIES` (pick one of the 13 toolboxes: `language`, `math`, `linalg`, `stats`, `finance`, `sparse`, `dsp`, `spectral`, `controls`, `rf`, `pde`, `plot`, `audio`) — required, not optional (see Workflow Rule 3). The `help_coverage_tests` unit tests fail if you skip this.
 5. Add the function to `docs/functions.md` with its signature, description, and an example (see Workflow Rule 5)
 6. Write at least one unit test in `crates/rustlab-script/src/tests.rs` (see Workflow Rule 2)
 

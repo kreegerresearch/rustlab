@@ -1372,12 +1372,13 @@ pub(crate) fn run_script_source(src: &str, ev: &mut Evaluator) -> bool {
 /// header with no subheader.
 ///
 /// Toolbox display order is the order rows first appear in this table. The
-/// 12 top-level toolboxes are:
+/// 13 top-level toolboxes are:
 ///
 /// - language — scripting language, REPL, I/O primitives, filesystem
 /// - math — elementary, trig, special functions, activations
 /// - linalg — dense matrix construction, ops, decompositions, tensor3
 /// - stats — aggregates, sort, histograms, logical reductions
+/// - finance — compounding, NPV, IRR
 /// - sparse — sparse construction, solvers, stencils
 /// - dsp — FIR/IIR design, convolution, fixed-point, streaming
 /// - spectral — FFT, periodogram, STFT, CWT, streaming
@@ -1623,14 +1624,9 @@ pub static CATEGORIES: &[CategoryRow] = &[
         toolbox: "stats",
         subcategory: "Aggregates",
         names: &[
-            "min", "max", "sum", "prod", "cumsum", "cumprod", "mean", "median", "std", "var",
+            "min", "max", "sum", "prod", "cumsum", "mean", "median", "std", "var",
             "trapz", "cumtrapz", "diff",
         ],
-    },
-    CategoryRow {
-        toolbox: "stats",
-        subcategory: "Cash flow",
-        names: &["npv", "irr"],
     },
     CategoryRow {
         toolbox: "stats",
@@ -1646,6 +1642,12 @@ pub static CATEGORIES: &[CategoryRow] = &[
         toolbox: "stats",
         subcategory: "Histograms",
         names: &["hist", "histogram"],
+    },
+    // ── finance ──────────────────────────────────────────────────────────
+    CategoryRow {
+        toolbox: "finance",
+        subcategory: "Growth and cash flow",
+        names: &["cumprod", "npv", "irr"],
     },
     // ── sparse ───────────────────────────────────────────────────────────
     CategoryRow {
@@ -1998,8 +2000,8 @@ pub static CATEGORIES: &[CategoryRow] = &[
 /// `print_help_list` and the `rustlab docs` listing, and the order of
 /// toolboxes in `print_help_detail` when the topic matches a toolbox name.
 pub static TOOLBOXES: &[&str] = &[
-    "language", "math", "linalg", "stats", "sparse", "dsp", "spectral", "controls", "rf", "pde",
-    "plot", "audio",
+    "language", "math", "linalg", "stats", "finance", "sparse", "dsp", "spectral", "controls",
+    "rf", "pde", "plot", "audio",
 ];
 
 /// Return the toolbox name that owns `entry_name`, or `"uncategorized"` if

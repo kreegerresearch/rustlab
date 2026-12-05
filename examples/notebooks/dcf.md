@@ -92,3 +92,29 @@ end
 Multiple sign changes: `[r, all] = irr(cf)` returns every real root with
 `r > -1`; primary `r` is MATLAB's choice (minimum strictly positive rate, else
 the maximum non-positive one).
+
+## EV sensitivity heatmap
+
+A small WACC × terminal-growth grid. `npv(rates, fcf)` is vectorized over the
+discount rates; the Gordon terminal and present-value factors fill the rest
+with `meshgrid` arithmetic (no nested loops).
+
+```rustlab
+rates = [0.07, 0.08, 0.09, 0.10, 0.11, 0.12];
+gterms = [0.015, 0.020, 0.025, 0.030, 0.035];
+[R, G] = meshgrid(rates, gterms);
+
+pv_fcf = npv(rates, fcf);
+pv_grid = repmat(pv_fcf, length(gterms), 1);
+term = fcf(end) * (1 + G) ./ (R - G);
+EV = pv_grid + term ./ ((1 + R) .^ length(fcf));
+
+clf
+heatmap({"7%", "8%", "9%", "10%", "11%", "12%"}, ...
+        {"1.5%", "2%", "2.5%", "3%", "3.5%"}, ...
+        EV, "EV ($M) vs WACC (x) and g (y)", "viridis")
+savefig("ev_heatmap.svg")
+```
+
+Runnable script versions of this notebook (and amortization / CAGR companions)
+live under `examples/finance/`.

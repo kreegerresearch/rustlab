@@ -275,6 +275,26 @@ fn example_multi_figure() {
     run_example_ok("plot", "multi_figure");
 }
 #[test]
+fn example_compound_growth() {
+    run_example_ok("finance", "compound_growth");
+}
+#[test]
+fn example_loan_amortization() {
+    run_example_ok("finance", "loan_amortization");
+}
+#[test]
+fn example_project_npv_irr() {
+    run_example_ok("finance", "project_npv_irr");
+}
+#[test]
+fn example_dcf_valuation() {
+    run_example_ok("finance", "dcf_valuation");
+}
+#[test]
+fn example_dcf_sensitivity() {
+    run_example_ok("finance", "dcf_sensitivity");
+}
+#[test]
 fn example_random() {
     run_example_ok("math", "random");
 }

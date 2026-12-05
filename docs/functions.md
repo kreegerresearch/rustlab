@@ -698,61 +698,6 @@ running total up to that index.
 cumsum([1.0, 2.0, 3.0, 4.0])   # → [1, 3, 6, 10]
 ```
 
-### `cumprod(v)` / `cumprod(M)` / `cumprod(M, dim)` / `cumprod(..., "reverse")`
-Cumulative product. Same shape and dim rules as `cumsum`: a vector or 1-D matrix keeps its
-orientation; a general matrix defaults to dim 1 (per column); `cumprod(M, 2)` runs along
-rows. `"reverse"` (MATLAB) accumulates from `end` toward `1`; `"forward"` is the default.
-Complex values multiply normally; empty arrays keep their size. Scalar / complex scalar
-inputs are returned unchanged.
-```
-cumprod([1, 2, 3, 4])              # → [1, 2, 6, 24]
-cumprod([1, 2, 3; 4, 5, 6])       # → [1, 2, 3; 4, 10, 18]
-cumprod([1, 2, 3, 4], "reverse")  # → [24, 24, 12, 4]
-cumprod(x)(end) == prod(x)        # identity
-```
-
-### `npv(rate, cf)` / `npv(rate, cf, terminal)`
-Net present value of **end-of-period** cash flows (Excel / numpy-financial convention).
-`cf(1)` is discounted at t = 1:
-
-```
-npv(rate, cf) = sum(cf(t) ./ (1+rate).^t)   # t = 1..numel(cf)
-```
-
-Optional `terminal` is an extra value discounted at the last period (`t = numel(cf)`).
-`rate` may be a scalar or a vector (one NPV per rate; result orientation follows `rate`).
-Errors when `rate <= -1` or `cf` is empty.
-
-> **Convention note.** MATLAB has no `npv`. Its Financial Toolbox `pvvar(CashFlow, Rate)`
-> treats `CashFlow(1)` as a t = 0 cash flow (not discounted). For that t0 form use
-> `sum(cf ./ (1+r).^(0:numel(cf)-1))`, or solve for the rate with `irr`.
-
-```
-npv(0.1, [-100, 39, 59, 55, 20])     # → ≈ 35.634  (Excel NPV)
-npv(0.08, [10, 20, 30], 100)         # cash flows + terminal at t=3
-npv([0.05, 0.10], [10, 20, 30])      # → length-2 vector
-```
-
-### `irr(cf)` / `[r, all] = irr(cf)`
-Internal rate of return. `cf(1)` is the t = 0 cash flow (MATLAB Financial Toolbox
-`irr`). Finds real rates `r > -1` such that
-
-```
-sum(cf(t) ./ (1+r).^t) = 0    # t = 0..numel(cf)-1
-```
-
-via the companion-matrix roots of the discount-factor polynomial. One output returns the
-MATLAB primary selection: the **minimum strictly positive** rate when any exist, otherwise
-the **maximum non-positive** rate. `[r, all] = irr(cf)` also returns every real root with
-`r > -1` as a column. Errors when the cash flows never change sign (MATLAB returns `NaN`
-instead). Complex roots are omitted from `all` (MATLAB pads `AllRates` to `n−1` rows and
-keeps complex values).
-
-```
-irr([-100000, 10000, 20000, 30000, 40000, 50000])   # → ≈ 0.1201
-[r, all] = irr([-1000, 6000, -10900, 5800])         # r = 1; all ≈ [-0.0488; 1; 2.0488]
-```
-
 ### `argmin(v)` / `argmin(M)` / `argmin(M, dim)`
 1-based index of the minimum element. Comparison key matches `min`: real value for purely-real input, magnitude `|z|` for complex input. NaN entries are skipped; all-NaN input errors. First-occurrence tie-break.
 ```
@@ -835,6 +780,69 @@ Returns `true` if any element is nonzero.
 any([0, 0, 3])     # → true
 any([0, 0, 0])     # → false
 any([0, 1; 0, 0])  # → 1×2 logical [0 1]
+```
+
+---
+
+## Finance
+
+Compounding, discounting, and project returns. Worked scripts live under
+`examples/finance/`; the notebook tour is `examples/notebooks/dcf.md`.
+
+### `cumprod(v)` / `cumprod(M)` / `cumprod(M, dim)` / `cumprod(..., "reverse")`
+Cumulative product. Same shape and dim rules as `cumsum`: a vector or 1-D matrix keeps its
+orientation; a general matrix defaults to dim 1 (per column); `cumprod(M, 2)` runs along
+rows. `"reverse"` (MATLAB) accumulates from `end` toward `1`; `"forward"` is the default.
+Complex values multiply normally; empty arrays keep their size. Scalar / complex scalar
+inputs are returned unchanged. Useful for compounding a path of growth factors
+(`rev0 * cumprod(g)`).
+```
+cumprod([1, 2, 3, 4])              # → [1, 2, 6, 24]
+cumprod([1, 2, 3; 4, 5, 6])       # → [1, 2, 3; 4, 10, 18]
+cumprod([1, 2, 3, 4], "reverse")  # → [24, 24, 12, 4]
+cumprod(x)(end) == prod(x)        # identity
+```
+
+### `npv(rate, cf)` / `npv(rate, cf, terminal)`
+Net present value of **end-of-period** cash flows (Excel / numpy-financial convention).
+`cf(1)` is discounted at t = 1:
+
+```
+npv(rate, cf) = sum(cf(t) ./ (1+rate).^t)   # t = 1..numel(cf)
+```
+
+Optional `terminal` is an extra value discounted at the last period (`t = numel(cf)`).
+`rate` may be a scalar or a vector (one NPV per rate; result orientation follows `rate`).
+Errors when `rate <= -1` or `cf` is empty.
+
+> **Convention note.** MATLAB has no `npv`. Its Financial Toolbox `pvvar(CashFlow, Rate)`
+> treats `CashFlow(1)` as a t = 0 cash flow (not discounted). For that t0 form use
+> `sum(cf ./ (1+r).^(0:numel(cf)-1))`, or solve for the rate with `irr`.
+
+```
+npv(0.1, [-100, 39, 59, 55, 20])     # → ≈ 35.634  (Excel NPV)
+npv(0.08, [10, 20, 30], 100)         # cash flows + terminal at t=3
+npv([0.05, 0.10], [10, 20, 30])      # → length-2 vector
+```
+
+### `irr(cf)` / `[r, all] = irr(cf)`
+Internal rate of return. `cf(1)` is the t = 0 cash flow (MATLAB Financial Toolbox
+`irr`). Finds real rates `r > -1` such that
+
+```
+sum(cf(t) ./ (1+r).^t) = 0    # t = 0..numel(cf)-1
+```
+
+via the companion-matrix roots of the discount-factor polynomial. One output returns the
+MATLAB primary selection: the **minimum strictly positive** rate when any exist, otherwise
+the **maximum non-positive** rate. `[r, all] = irr(cf)` also returns every real root with
+`r > -1` as a column. Errors when the cash flows never change sign (MATLAB returns `NaN`
+instead). Complex roots are omitted from `all` (MATLAB pads `AllRates` to `n−1` rows and
+keeps complex values).
+
+```
+irr([-100000, 10000, 20000, 30000, 40000, 50000])   # → ≈ 0.1201
+[r, all] = irr([-1000, 6000, -10900, 5800])         # r = 1; all ≈ [-0.0488; 1; 2.0488]
 ```
 
 ---

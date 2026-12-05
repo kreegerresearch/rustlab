@@ -12,6 +12,7 @@ should re-validate against those entries when upgrading.
 - **`cumprod(v)` / `cumprod(M, dim)` / `cumprod(..., "reverse")`**: cumulative product with the same shape and dim rules as `cumsum` (default along the first non-singleton dimension; matrices column-wise). `"reverse"` accumulates from end to start (MATLAB). Complex and empty inputs keep MATLAB size behaviour. Identity: `cumprod(x)(end) == prod(x)`.
 - **`npv(rate, cf)` / `npv(rate, cf, terminal)`**: end-of-period net present value (Excel / numpy-financial convention). `cf(1)` is at t = 1: `sum(cf(t) ./ (1+rate).^t)`. Optional `terminal` is discounted at `t = numel(cf)`. A rate vector returns one NPV per rate. Errors for `rate <= -1` and empty `cf`. MATLAB has no `npv`; its t0-inclusive form is `pvvar`.
 - **`irr(cf)` / `[r, all] = irr(cf)`**: internal rate of return with `cf(1)` at t0 (MATLAB Financial Toolbox). Primary return is the minimum strictly positive real root with `r > -1`, else the maximum non-positive; `[r, all]` also returns every such real root. Errors when the cash flows never change sign (MATLAB returns `NaN`).
+- **Finance toolbox + examples**: `cumprod` / `npv` / `irr` are grouped under the new `finance` toolbox (`help` / `rustlab docs finance`). Worked scripts in `examples/finance/` (compound growth & CAGR, loan amortization, project NPV/IRR curve, DCF valuation, EV sensitivity heatmap) plus notebook `examples/notebooks/dcf.md`.
 
 ## 0.3.112
 

@@ -1429,3 +1429,20 @@ print(sum(sum(unit_disk)) * step * step)    # → 3.135 (0.2% off π)
 rustlab run examples/plot/masks.rlab
 open /tmp/rustlab_mask_device.html
 ```
+
+---
+
+## `examples/finance/`
+
+Finance toolbox walkthroughs (`cumprod`, `npv`, `irr`). Run any script with
+`rustlab run examples/finance/<name>.rlab` (plots write SVG next to the cwd).
+
+| File | What it shows |
+|------|----------------|
+| `compound_growth.rlab` | Constant and varying growth paths via `cumprod`; CAGR recovers the constant rate |
+| `loan_amortization.rlab` | Closed-form monthly payment (no `pmt`); vectorized interest / principal split |
+| `project_npv_irr.rlab` | Excel `npv` + t0 outlay, `irr`, NPV-vs-rate curve marked at the IRR |
+| `dcf_valuation.rlab` | Compound revenue → FCF → Gordon terminal → enterprise value; IRR recovers WACC |
+| `dcf_sensitivity.rlab` | EV heatmap over WACC × terminal growth (`meshgrid` + `heatmap`) |
+
+Companion notebook: `examples/notebooks/dcf.md`.
