@@ -24230,3 +24230,55 @@ mod size_overflow_tests {
         assert_too_big("zeros(2^63, 1)");
     }
 }
+
+#[cfg(test)]
+mod readtable_script_tests {
+    use crate::eval::value::Value;
+    use crate::{lexer, parser, Evaluator};
+
+    fn eval_str(src: &str) -> Evaluator {
+        let src = format!("{}\n", src);
+        let tokens = lexer::tokenize(&src).unwrap();
+        let stmts = parser::parse(tokens).unwrap();
+        let mut ev = Evaluator::new();
+        for stmt in &stmts {
+            ev.exec_stmt(stmt)
+                .unwrap_or_else(|e| panic!("eval failed: {e}\nsrc:\n{src}"));
+        }
+        ev
+    }
+
+    #[test]
+    fn readtable_script_roundtrip_quoted_and_nan() {
+        let path = std::env::temp_dir().join(format!(
+            "rustlab_rt_script_{}.csv",
+            std::process::id()
+        ));
+        let path_s = path.to_string_lossy().replace('\\', "/");
+        std::fs::write(
+            &path,
+            "time (s),name,x\n0,\"a,b\",1\n1,c,\n",
+        )
+        .unwrap();
+        let src = format!(
+            r#"
+T = readtable("{path_s}");
+writetable(T, "{path_s}");
+T2 = readtable("{path_s}");
+"#
+        );
+        let ev = eval_str(&src);
+        match ev.get("T").unwrap() {
+            Value::Table(t) => {
+                assert_eq!(t.names[0], "time_s");
+                assert_eq!(t.height(), 2);
+            }
+            other => panic!("expected table, got {}", other.type_name()),
+        }
+        match ev.get("T2").unwrap() {
+            Value::Table(t) => assert_eq!(t.height(), 2),
+            other => panic!("expected table, got {}", other.type_name()),
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+}

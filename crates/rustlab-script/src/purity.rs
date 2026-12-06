@@ -41,7 +41,9 @@ use std::collections::BTreeSet;
 /// - Wall clock: `clock`, `now`, `tic`, `toc`
 /// - User input: `input`, `fgetl`, `keyboard`, `dbcont`, `dbquit`
 /// - File I/O: `audio_play/read/write`, `fclose`/`fopen`/`fread`/`fwrite`,
-///   `load`, `readmatrix`, `save`
+///   `load`, `readmatrix`, `readtable`, `writetable`, `save`
+/// - Network I/O: `udpport`, `read`, `readline`, `configureTerminator`,
+///   `flush`, `udpclose`
 /// - TTY side effects: `disp`, `fprintf`, `print`, `printf`
 /// - Plotting (every call mutates plot thread-locals): `bar`, `errorbar`,
 ///   `figure`, `grid`, `hold`, `legend`, `plot`, `scatter`, `stem`,
@@ -53,6 +55,7 @@ pub const IMPURE_BUILTINS: &[&str] = &[
     "audio_write",
     "bar",
     "clock",
+    "configureTerminator",
     "dbcont",
     "dbquit",
     "disp",
@@ -60,6 +63,7 @@ pub const IMPURE_BUILTINS: &[&str] = &[
     "fclose",
     "fgetl",
     "figure",
+    "flush",
     "fopen",
     "fprintf",
     "fread",
@@ -78,7 +82,10 @@ pub const IMPURE_BUILTINS: &[&str] = &[
     "randi",
     "randn",
     "randperm",
+    "read",
+    "readline",
     "readmatrix",
+    "readtable",
     "rng",
     "save",
     "scatter",
@@ -87,7 +94,10 @@ pub const IMPURE_BUILTINS: &[&str] = &[
     "tic",
     "title",
     "toc",
+    "udpclose",
+    "udpport",
     "widget",
+    "writetable",
     "xlabel",
     "ylabel",
 ];

@@ -3881,6 +3881,68 @@ Example output:
   freqs                real       512
 ```
 
+### `readtable(filename)` / `readtable(filename, Name, Value, …)`
+
+Read a CSV file with a header row into a **table** (rustlab's MATLAB-compatible
+table type — same as `table(...)`).
+
+| Option | Default | Notes |
+|--------|---------|-------|
+| `"Delimiter"` | `","` | Single character, or `"\t"` / `"tab"` |
+| `"NumHeaderLines"` | `0` | Lines to skip before the header row |
+| `"VariableNamingRule"` | `"modify"` | `"modify"` = `matlab.lang.makeValidName`-style sanitize + uniquify; `"preserve"` keeps header text (use `T(:, "name")` for non-identifiers) |
+
+- Columns that parse entirely as numbers → numeric table variables (vectors via `T.col`).
+- Otherwise → text (string arrays).
+- Missing cells (`""`, `NaN`, `NA`, `null`) in a numeric column → `NaN`.
+- Quoted fields (RFC 4180, including `""` escapes) are supported; a quoted newline inside a field is **not** (v1).
+- Blank lines are skipped.
+- Closest MATLAB options: `Delimiter`, `NumHeaderLines`, `VariableNamingRule`.
+
+```
+T = readtable("robot_log.csv");
+t = T.time;
+x = T.x;
+writetable(T, "copy.csv");
+```
+
+### `writetable(T, filename)` / `writetable(T, filename, "Delimiter", d)`
+
+Write a table to CSV with a header row. Text fields that contain the delimiter,
+quotes, or newlines are quoted. Numeric `NaN` is written as an empty cell
+(round-trips through `readtable`). Only `table` values are accepted.
+
+### `udpport` / `read` / `readline` / `configureTerminator` / `flush` / `udpclose`
+
+UDP receive using only `std::net` (no extra crates). MATLAB-inspired subset of
+`udpport`.
+
+```
+u = udpport(25000)                                    % bind 127.0.0.1:25000
+u = udpport("LocalPort", 25000, "Timeout", 0.1)
+u = udpport(25000, "Address", "0.0.0.0")              % all interfaces (explicit)
+data = read(u)                 % text: whitespace-separated doubles → vector
+data = read(u, "binary")       % packed IEEE-754 f64 (ByteOrder, default LE)
+s = read(u, "string")          % whole datagram as a string
+line = readline(u)             % text up to terminator
+configureTerminator(u, "LF")   % "LF" | "CR" | "CR/LF" | custom
+flush(u)                       % drain pending input datagrams
+udpclose(u)                    % or clear u
+```
+
+**Bind default:** `127.0.0.1`. Binding all interfaces requires an explicit
+`"Address", "0.0.0.0"` (or `"::"`).
+
+**Text packet:** one UDP datagram, UTF-8, whitespace-separated real numbers
+(`a+bi` accepted). **Binary packet:** contiguous IEEE-754 `f64` values in the
+configured byte order; trailing partial bytes ignored. **Timeout:** empty
+vector `[]` (or `""` for string / readline).
+
+`read` / `readline` / `flush` / `configureTerminator` currently accept only a
+`udpport` handle (file I/O forms are not implemented). Serial ports are **not**
+implemented — see `dev/plans/serialport_proposal.md`. Live-plot example:
+`examples/plot/udp_live_plot.rlab` (do not run as a CI notebook).
+
 ---
 
 ## Controls Toolbox
@@ -5330,7 +5392,7 @@ The first or last rows, as a table. `n` defaults to 8. `n` larger than the heigh
 The REPL prints an aligned text table (numeric columns right-aligned). In a notebook HTML page the same value is also a `<table class="rl-table">` colored with the notebook theme (`--rl-*` tokens). No extra stylesheet and no CDN. LaTeX, Markdown, and JSON keep the text table.
 
 ### Not included
-Row names. Writing `T.Properties` or renaming through assignment. `T(rows, vars) =`. A multi-column `T{rows, vars}`. Timetables. `join` / `innerjoin` / `stack` / `unstack`. `sortrows`. `summary`. `addvars` / `removevars` / `movevars` / `renamevars` / `splitvars` / `mergevars`. Nested tables. `istable` (`class(T)` is `"table"`). Categorical, datetime, units, or descriptions. `readtable` / `writetable` / `table2array`. One-subscript `T(rows)`.
+Row names. Writing `T.Properties` or renaming through assignment. `T(rows, vars) =`. A multi-column `T{rows, vars}`. Timetables. `join` / `innerjoin` / `stack` / `unstack`. `sortrows`. `summary`. `addvars` / `removevars` / `movevars` / `renamevars` / `splitvars` / `mergevars`. Nested tables. `istable` (`class(T)` is `"table"`). Categorical, datetime, units, or descriptions. `table2array`. One-subscript `T(rows)`. CSV file I/O is available: see `readtable` / `writetable` under Import / Export.
 
 ---
 

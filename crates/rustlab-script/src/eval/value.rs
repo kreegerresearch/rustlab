@@ -284,6 +284,9 @@ pub enum Value {
     /// The standard-input handle. `fgetl(stdin)` reads one line.
     /// Not a file id — there is no `fopen`.
     Stdin,
+    /// UDP socket handle from `udpport`. Assignment shares the socket
+    /// (`Arc`); the last drop (or `udpclose`) closes it.
+    UdpPort(super::udp::UdpPortHandle),
 }
 
 impl Value {
@@ -447,6 +450,7 @@ impl Value {
             Value::SparseFactor(_) => "sparse_factor",
             Value::Decomposition(_) => "decomposition",
             Value::Stdin => "stdin",
+            Value::UdpPort(_) => "udpport",
         }
     }
 
@@ -4387,6 +4391,10 @@ impl fmt::Display for Value {
             Value::Decomposition(d) => write!(f, "{d}"),
             Value::Table(t) => write!(f, "{t}"),
             Value::Stdin => write!(f, "stdin"),
+            Value::UdpPort(h) => match h.lock() {
+                Ok(state) => write!(f, "{}", super::udp::format_udp_port(&state)),
+                Err(_) => write!(f, "<udpport (unusable)>"),
+            },
         }
     }
 }

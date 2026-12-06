@@ -8,8 +8,9 @@
 //! Deliberately absent: row names, `T.Properties` writes, `T(rows, vars) =`,
 //! multi-variable `T{rows, vars}` (a comma-separated list), timetables,
 //! joins, `sortrows`, `summary`, `addvars` / `removevars` / `renamevars`,
-//! nested tables, categoricals, datetimes, units, and `readtable` /
-//! `writetable` / `table2array`. A logical array is a logical column
+//! nested tables, categoricals, datetimes, units, and `table2array`.
+//! CSV I/O is `readtable` / `writetable` in `eval::csv_table`. A logical
+//! array is a logical column
 //! (one column when it is a vector; one column per matrix column when
 //! it is wider). A numeric 0/1 vector stays numeric. A rustlab vector
 //! is one column. A matrix becomes one column per matrix column.

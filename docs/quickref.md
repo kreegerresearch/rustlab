@@ -584,7 +584,7 @@ yields a `double`**. Integers flow through other builtins by widening to double
 | `size(T)` | `[height, width]`. `ndims` is 2, `numel` is `height*width` |
 | `head(T)` / `head(T, n)` / `tail(T, n)` | First or last rows (default 8), as a table |
 
-A matrix is one numeric column per matrix column (`A` → `A1`, `A2`, …). A vector stays one column. A string array is one text column. A logical vector is one logical column; a wider logical matrix splits per column. A numeric 0/1 vector stays numeric. Not included: row names, `T(rows, vars) =`, multi-column `T{...}`, joins, `sortrows`, `readtable` / `writetable`.
+A matrix is one numeric column per matrix column (`A` → `A1`, `A2`, …). A vector stays one column. A string array is one text column. A logical vector is one logical column; a wider logical matrix splits per column. A numeric 0/1 vector stays numeric. CSV: `readtable` / `writetable` (see Output & I/O). Not included: row names, `T(rows, vars) =`, multi-column `T{...}`, joins, `sortrows`.
 
 ---
 
@@ -666,13 +666,21 @@ Mixed sparse+dense pairs auto-promote to dense.
 | `commas(x)` / `commas(x, prec)` | Format number with thousands separators; returns string |
 | `save("file.npy", x)` | Save array to NumPy .npy format |
 | `save("file.npz", "a", a, "b", b, ...)` | Save multiple named arrays to .npz |
-| `save("file.csv", x)` | Save array to CSV |
+| `save("file.csv", x)` | Save array to CSV (numeric only, no header) |
 | `load("file.npy")` | Load .npy → value |
 | `load("file.npz")` | Load all arrays from .npz into workspace |
 | `load("file.npz", "name")` | Load one named array from .npz |
-| `load("file.csv")` | Load CSV → scalar / vector / matrix |
+| `load("file.csv")` | Load CSV → scalar / vector / matrix (numeric, no header) |
+| `readtable("file.csv")` | CSV with header → `table`. Options: `Delimiter`, `NumHeaderLines`, `VariableNamingRule` (`modify`/`preserve`). Missing → `NaN` |
+| `writetable(T, "file.csv")` | Write table CSV with header (optional `Delimiter`) |
 | `save("file.toml", s)` | Save struct to TOML |
 | `load("file.toml")` | Load TOML → struct |
+| `udpport(port)` | UDP receive socket; default bind `127.0.0.1` (all interfaces need explicit `Address`). Options: `Timeout`, `ByteOrder`, `LocalPort` |
+| `read(u)` / `read(u, "binary"\|"string")` | One UDP datagram → vector (text floats / packed f64) or string; timeout → `[]` / `""` |
+| `readline(u)` | One UDP datagram as a line (see `configureTerminator`) |
+| `configureTerminator(u, "LF")` | Terminator for `readline` (`LF`/`CR`/`CR/LF`/custom) |
+| `flush(u)` | Drain pending UDP input |
+| `udpclose(u)` | Close socket (`clear u` also works) |
 | `whos` | List workspace variables with type and size |
 | `whos("file.npz")` | Inspect arrays stored in an NPZ file |
 | `sleep(seconds)` | Pause execution for a non-negative duration in seconds (fractional OK) |

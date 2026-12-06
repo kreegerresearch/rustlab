@@ -368,6 +368,22 @@ pub const HELP: &[HelpEntry] = &[
         detail: "load(\"file.npz\")              — loads ALL variables into the workspace (bare call only)\nload(\"file.npz\", \"varname\")   — returns one named array from the archive\nload(\"file.npy\")              — returns the array as a value\nload(\"file.csv\")              — returns scalar / vector / matrix\nload(\"file.toml\")             — returns a struct from a TOML file" },
     HelpEntry { name: "whos", brief: "List workspace variables or inspect an NPZ file",
         detail: "whos                          — list all workspace variables\nwhos(\"file.npz\")              — list arrays stored in an NPZ file\n  Shows name, type (real/complex), and size for each array." },
+    HelpEntry { name: "readtable", brief: "Read a CSV file with a header into a table",
+        detail: "T = readtable(\"log.csv\")\nT = readtable(\"log.csv\", \"Delimiter\", \",\", \"NumHeaderLines\", 0, ...\n                \"VariableNamingRule\", \"modify\")\n\n  First non-blank line after NumHeaderLines is the header. Columns that\n  parse entirely as numbers become numeric table variables (vectors);\n  otherwise text (string arrays). Empty / NaN / NA / null cells in a\n  numeric column are NaN. Quoted fields (RFC 4180) are supported; a\n  quoted newline inside a field is not (v1).\n\n  VariableNamingRule \"modify\" (default) sanitizes headers like MATLAB's\n  matlab.lang.makeValidName and uniquifies duplicates (a, a_1, …).\n  \"preserve\" keeps header text (use T(:, \"name\") for non-identifiers).\n\n  Returns a rustlab table (class \"table\"), the MATLAB-compatible type.\n  Closest MATLAB options supported: Delimiter, NumHeaderLines,\n  VariableNamingRule. Pair with writetable for a round trip." },
+    HelpEntry { name: "writetable", brief: "Write a table to a CSV file with a header",
+        detail: "writetable(T, \"out.csv\")\nwritetable(T, \"out.csv\", \"Delimiter\", \"\\t\")\n\n  Writes one header row (variable names) then data rows. Text fields that\n  contain the delimiter, quotes, or newlines are RFC 4180-quoted.\n  Numeric NaN is written as an empty cell (round-trips via readtable).\n  Only tables are accepted (not structs)." },
+    HelpEntry { name: "udpport", brief: "Open a UDP socket for receiving packets",
+        detail: "u = udpport(port)\nu = udpport(\"LocalPort\", port, \"Timeout\", 0.5)\nu = udpport(port, \"Address\", \"0.0.0.0\")   % all interfaces (explicit)\n\n  Default bind address is 127.0.0.1. Binding all interfaces requires an\n  explicit Address of 0.0.0.0 (or ::). Timeout is seconds (default 1);\n  0 waits forever. Optional ByteOrder: \"little-endian\" (default) or\n  \"big-endian\" for binary float packets.\n\n  MATLAB-compatible subset: udpport, read, readline, configureTerminator,\n  flush, clear u (or udpclose(u)). No serialport (see serialport proposal)." },
+    HelpEntry { name: "read", brief: "Receive one UDP datagram as a numeric vector",
+        detail: "data = read(u)                 — whitespace-separated text doubles\ndata = read(u, \"double\")       — same\ndata = read(u, \"binary\")       — packed IEEE-754 f64 (ByteOrder)\ndata = read(u, \"string\")       — whole datagram as a string\ndata = read(u, count)          — text form, truncated to count values\n\n  One datagram per call. On timeout, returns [] (or \"\" for string).\n  Text format: UTF-8, whitespace-separated reals (a+bi accepted).\n  Binary format: contiguous f64 values; trailing partial bytes ignored.\n  Only accepts a udpport handle (file read is not implemented)." },
+    HelpEntry { name: "readline", brief: "Receive one UDP datagram as a text line",
+        detail: "s = readline(u)\n\n  Returns the datagram as a string, truncated at the configured\n  terminator (see configureTerminator). Timeout → \"\".\n  Only accepts a udpport handle." },
+    HelpEntry { name: "configureTerminator", brief: "Set the line terminator for UDP readline",
+        detail: "configureTerminator(u, \"LF\")     — newline (default)\nconfigureTerminator(u, \"CR\")\nconfigureTerminator(u, \"CR/LF\")\nconfigureTerminator(u, \";\")       — custom string\n\n  Affects readline(u) only. Only accepts a udpport handle." },
+    HelpEntry { name: "flush", brief: "Drain pending UDP input datagrams",
+        detail: "flush(u)\nflush(u, \"input\")    — same (MATLAB form)\nflush(u, \"output\")   — no-op for UDP\n\n  Only accepts a udpport handle." },
+    HelpEntry { name: "udpclose", brief: "Close a UDP socket handle",
+        detail: "udpclose(u)\n\n  Releases the socket immediately. clear u also closes when the last\n  shared handle is dropped. Optional — Drop is enough for most scripts." },
     // Language
     HelpEntry { name: "i / j", brief: "Imaginary unit constant  (0 + 1i)",
         detail: "i and j are both pre-defined constants equal to sqrt(-1)\n  Example: z = 3 + j*4   or   z = 3 + i*4\n\n  Numeric literals also take an imaginary suffix: 2j, 1.5i, 3e8j.\n  z = 1 + 2j parses directly, and printed complex values (1+2j)\n  paste back as input. The suffix binds to the literal, so it\n  still works when a variable named i or j shadows the constant." },
@@ -403,7 +419,7 @@ pub const HELP: &[HelpEntry] = &[
     HelpEntry { name: "rmfield", brief: "Remove a field from a struct (returns new struct)",
         detail: "s2 = rmfield(s, \"x\")  — returns a copy of s with field 'x' removed" },
     HelpEntry { name: "table", brief: "Build a table from named columns",
-        detail: "T = table(a, b)\n  T = table(a, b, 'VariableNames', {\"x\", \"y\"})\n\n  Columns share one row count. A bare variable names its column; an\n  expression is Var1, Var2, ... A matrix becomes one column per matrix\n  column (A1, A2, ...). A vector stays one column. A string array is one\n  text column. A scalar true/false is a one-row logical column. A longer\n  logical array stays logical: one column for a vector, or one logical\n  column per column of a wider logical matrix. A numeric 0/1 vector\n  stays numeric.\n\n  T.x reads a column. T.x = v replaces or appends one (length must match).\n  T(rows, vars) is a sub-table. T{rows, vars} returns one variable's cells.\n  T.Properties.VariableNames lists the names. height, width, size, head, tail.\n\n  Not included: row names, renaming through Properties, T(rows, vars) =\n  assignment, multi-column T{...}, joins, sortrows, timetables, categoricals." },
+        detail: "T = table(a, b)\n  T = table(a, b, 'VariableNames', {\"x\", \"y\"})\n\n  Columns share one row count. A bare variable names its column; an\n  expression is Var1, Var2, ... A matrix becomes one column per matrix\n  column (A1, A2, ...). A vector stays one column. A string array is one\n  text column. A scalar true/false is a one-row logical column. A longer\n  logical array stays logical: one column for a vector, or one logical\n  column per column of a wider logical matrix. A numeric 0/1 vector\n  stays numeric.\n\n  T.x reads a column. T.x = v replaces or appends one (length must match).\n  T(rows, vars) is a sub-table. T{rows, vars} returns one variable's cells.\n  T.Properties.VariableNames lists the names. height, width, size, head, tail.\n\n  File I/O: readtable / writetable (CSV with header). Not included: row names,\n  renaming through Properties, T(rows, vars) = assignment, multi-column T{...},\n  joins, sortrows, timetables, categoricals." },
     HelpEntry { name: "height", brief: "Number of rows",
         detail: "height(T)  — rows of a table. Also size(A, 1) for a matrix or vector." },
     HelpEntry { name: "width", brief: "Number of columns",
@@ -977,6 +993,7 @@ fn whos_type(v: &rustlab_script::Value) -> &'static str {
         Value::SparseFactor(_) => "sparse_factor",
         Value::Decomposition(_) => "decomposition",
         Value::Stdin => "stdin",
+        Value::UdpPort(_) => "udpport",
     }
 }
 
@@ -1148,6 +1165,7 @@ fn whos_preview(v: &rustlab_script::Value) -> String {
         }
         Value::Table(t) => format!("{}×{} table", t.height(), t.width()),
         Value::Stdin => "stdin".to_string(),
+        Value::UdpPort(_) => v.to_string(),
     }
 }
 
@@ -1457,7 +1475,18 @@ pub static CATEGORIES: &[CategoryRow] = &[
     CategoryRow {
         toolbox: "language",
         subcategory: "Data I/O",
-        names: &["save", "load"],
+        names: &[
+            "save",
+            "load",
+            "readtable",
+            "writetable",
+            "udpport",
+            "read",
+            "readline",
+            "configureTerminator",
+            "flush",
+            "udpclose",
+        ],
     },
     CategoryRow {
         toolbox: "language",
