@@ -1,0 +1,14 @@
+# Rosenbrock minimum with fminsearch
+#
+# Classic 2-D test: minimum at (1, 1) with f = 0.
+
+rosen = @(x) (1 - x(1))^2 + 100 * (x(2) - x(1)^2)^2;
+opts = optimset('Display', 'off');
+
+x0 = [-1.2; 1.0];
+[x, fval, exitflag] = fminsearch(rosen, x0, opts);
+
+disp("Rosenbrock solution (expect x ≈ [1; 1], fval ≈ 0):")
+x
+fval
+exitflag

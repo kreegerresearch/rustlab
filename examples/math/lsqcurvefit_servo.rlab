@@ -1,0 +1,25 @@
+# Servo step-response calibration with lsqcurvefit
+#
+# Model: y(t) = K * (1 - exp(-t / tau))  (first-order step to K)
+# Synthetic data uses known K and tau; fit recovers them.
+
+K_true = 1.2;
+tau_true = 0.35;
+t = linspace(0, 2.5, 50);
+y_meas = K_true * (1 - exp(-t / tau_true));
+
+servo = @(p, tau) p(1) * (1 - exp(-tau / p(2)));
+opts = optimset('Display', 'off');
+
+p0 = [0.8; 0.15];
+p_hat = lsqcurvefit(servo, p0, t, y_meas, [0; 0], [5; 5], opts);
+
+disp("True K, tau:")
+[K_true, tau_true]
+disp("Fitted K, tau:")
+p_hat
+
+y_fit = servo(p_hat, t);
+err = max(abs(y_fit - y_meas));
+disp("Max fit error (noise-free data):")
+err

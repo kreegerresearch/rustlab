@@ -6,6 +6,15 @@ several PRs while that version is current. **Breaking / behavior changes**
 get their own subsection with migration guidance — downstream script owners
 should re-validate against those entries when upgrading.
 
+## 0.3.121
+
+### Added
+- **`optimset` / `optimget`**: MATLAB-style optimization option structs (`TolX`, `TolFun`, `MaxIter`, `MaxFunEvals`, `Display`, `Jacobian`, `Algorithm`). `optimset()` with no arguments returns a template; `optimset(old, 'Name', value, …)` and `optimset(old, new)` merge options; `optimget(opts, 'Name' [, default])` reads a field.
+- **`fminsearch(fun, x0 [, options])`**: Derivative-free Nelder–Mead simplex minimization. One output returns `x`; up to four outputs add `fval`, `exitflag`, and a small `output` struct (`iterations`, `funcCount`, `algorithm`, `message`). Defaults: `TolX`/`TolFun` = `1e-4`, `MaxIter`/`MaxFunEvals` = `200*n` when options are omitted.
+- **`lsqnonlin(fun, x0 [, lb, ub [, options]])`** and **`lsqcurvefit(fun, x0, xdata, ydata [, lb, ub [, options]])`**: Nonlinear least squares via Levenberg–Marquardt with optional box constraints (trial steps projected onto `[lb, ub]`). `Jacobian` `'on'` requests `[F, J]` or `[residual, J]` from `fun`. **MATLAB-compat gap:** only Levenberg–Marquardt is implemented; `Algorithm` `"trust-region-reflective"` (or any name containing `"trust"`) prints a warning and falls back to LM. Other algorithm strings error.
+- **`odeset` / `ode45` / `ode23`**: Adaptive ODE integration (Dormand–Prince 5(4) and Bogacki–Shampine 3(2)) with MATLAB-like `odeset` fields (`RelTol`, `AbsTol`, `MaxStep`, `InitialStep`, `Refine`, `Events`). RHS is `@(t, y) ydot`. `[t, y] = ode45(…)` returns `t` as a column and `y` as `nt×n` (time down rows). Five outputs add event data `te`, `ye`, `ie` when `Events` is set.
+- **Examples and notebook**: `examples/math/optim_fminsearch.rlab`, `examples/math/lsqcurvefit_servo.rlab`, `examples/controls/ode45_pendulum_event.rlab`, and teaching notebook `examples/notebooks/optim_ode.md`.
+
 ## 0.3.118
 
 ### Added

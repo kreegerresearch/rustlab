@@ -2337,6 +2337,55 @@ fzero(@(x) x^2 - 2, 1)       % √2
 fzero(@(x) cos(x), [0, 2])   % π/2
 ```
 
+### `optimset()` / `optimset('Name', value, …)` / `optimset(old, …)`
+Build or update an optimization options struct for `fminsearch`, `lsqnonlin`, and `lsqcurvefit`. With no arguments, returns a template whose fields are `None`. `optimset(old, 'TolX', 1e-6, …)` overwrites pairs; `optimset(old, new)` merges a second struct (non-`None` fields from `new` win). Recognized names (case-insensitive): `TolX`, `TolFun`, `MaxIter`, `MaxFunEvals`, `Display` (`'off'`, `'iter'`, `'final'`, `'notify'`), `Jacobian` (`'on'` / `'off'`), `Algorithm` (see `lsqnonlin`).
+```
+opts = optimset('Display', 'off', 'TolFun', 1e-8);
+tol  = optimget(opts, 'TolX', 1e-4);   % default when field unset
+```
+
+### `optimget(opts, 'Name' [, default])`
+Read one field from an `optimset` struct. Missing or empty fields return `default` when provided, otherwise `None`.
+
+### `fminsearch(fun, x0 [, options])`
+Derivative-free Nelder–Mead minimization of a real scalar objective. `fun` is a lambda or function handle; `x0` is a real scalar or column vector of starting values. Without `options`, defaults are `TolX` = `TolFun` = `1e-4` and `MaxIter` = `MaxFunEvals` = `200*n` with `n = numel(x0)`.
+
+Outputs (nargout-aware): `x`; `[x, fval]`; `[x, fval, exitflag]` (`1` converged, `0` iteration/eval limit); four outputs add `output` with `iterations`, `funcCount`, `algorithm`, `message`. With `Display` `'notify'` (default when no struct is passed), a non-success message prints on stderr.
+```
+opts = optimset('Display', 'off');
+rosen = @(x) (1 - x(1))^2 + 100 * (x(2) - x(1)^2)^2;
+[x, fval] = fminsearch(rosen, [-1.2; 1], opts);
+```
+
+### `lsqnonlin(fun, x0 [, lb, ub [, options]])`
+Nonlinear least squares: minimize `‖F(x)‖²` where `fun` returns a real residual vector `F`. `x0` is a column of parameters; `lb`/`ub` are optional bound vectors (empty `[]` skips a side). Options come from `optimset`; defaults include `TolX` = `TolFun` = `1e-6`, `MaxIter` = `400`, `MaxFunEvals` = `100*n`, and `Jacobian` `'off'` (forward finite differences). With `Jacobian` `'on'`, `fun` must return `[F, J]` with `J` an `m×n` real Jacobian.
+
+**Algorithm:** Levenberg–Marquardt with bound projection after each trial step. MATLAB's trust-region-reflective method is not implemented; `Algorithm` containing `"trust"` warns and uses LM anyway.
+
+Outputs: `x`; `[x, resnorm]`; `[x, resnorm, residual]`; four outputs add `exitflag` (`1` success, `0` limit, `2` stagnation, `-2` infeasible bounds).
+
+### `lsqcurvefit(fun, x0, xdata, ydata [, lb, ub [, options]])`
+Fit model `fun(p, xdata)` to data: internally minimizes `fun(p, xdata) - ydata` with the same LM engine and options as `lsqnonlin`. `xdata` and `ydata` are real vectors of equal length. With `Jacobian` `'on'`, `fun` returns `[fvals, J]` where `fvals` is the model evaluated at every `xdata` point and `J` is `length(xdata)×n`.
+```
+t = linspace(0, 2, 40);
+y = 1.2 * (1 - exp(-t / 0.35));   % noisy-free demo data
+model = @(p, tau) p(1) * (1 - exp(-tau / p(2)));
+p = lsqcurvefit(model, [0.5; 0.1], t, y, optimset('Display', 'off'));
+```
+
+### `odeset()` / `odeset('Name', value, …)` / `odeset(old, …)`
+Options struct for `ode45` / `ode23`. Fields: `RelTol` (default `1e-3`), `AbsTol` (scalar or length-`n` vector, default `1e-6`), `MaxStep`, `InitialStep`, `Refine` (output density; `ode45` defaults to refine 4 when unset), and `Events` (lambda or function handle). Event functions return `[value, isterminal, direction]` vectors of equal length, or a single `value` vector (non-terminal, all directions). `value` crossing zero triggers an event; `isterminal` `1` stops integration; `direction` is `-1`, `0`, or `+1` to filter crossings.
+
+### `ode45(odefun, tspan, y0 [, options])` / `ode23(…)`
+Adaptive explicit Runge–Kutta integration. `odefun` is `@(t, y)` returning the state derivative as a real vector matching `y0`. `tspan` is a vector with at least two endpoints; more than two points fixes the output times (interpolated). `y0` is a scalar or vector. Two outputs: `[t, y]` with `t` length `nt` and `y` an `nt×n` matrix (row `k` is the state at `t(k)`). Five outputs add `[t, y, te, ye, ie]` when events fire.
+
+Defaults when `options` is omitted: `RelTol` = `1e-3`, `AbsTol` = `1e-6`. `ode45` uses Dormand–Prince 5(4); `ode23` uses Bogacki–Shampine 3(2) (coarser, faster).
+```
+[t, y] = ode45(@(t, y) -y, [0, 5], 1);
+opts = odeset('RelTol', 1e-6, 'Events', @ground_hit);
+[t, y, te, ye] = ode45(@fall, [0, 10], [10; 0], opts);
+```
+
 ### `fliplr(A)`
 Reverse the columns. A vector is a row (`size` is `[1, n]`), so it is reversed. An `N×1` matrix has one column and is unchanged. A scalar is unchanged.
 ```

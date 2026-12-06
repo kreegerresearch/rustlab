@@ -11,6 +11,8 @@ pub(crate) mod iterative;
 pub mod line_io;
 pub(crate) mod linsys;
 pub(crate) mod mpower;
+pub(crate) mod ode_solvers;
+pub(crate) mod optim;
 pub(crate) mod order_stats;
 pub mod output;
 pub mod parmap;
@@ -1733,6 +1735,20 @@ impl Evaluator {
                             .collect::<Result<_, _>>()?;
                         self.call_builtin_tracked_nargout(name, vals, names.len())?
                     }
+                    // `h = @f; [a,b] = h(x)` — FuncHandle in the workspace must
+                    // still see the LHS arity (Events / Jacobians rely on this).
+                    Some((name, args))
+                        if matches!(self.env.get(name), Some(Value::FuncHandle(_))) =>
+                    {
+                        let Value::FuncHandle(target) = self.env.get(name).cloned().unwrap() else {
+                            unreachable!()
+                        };
+                        let vals: Vec<Value> = args
+                            .iter()
+                            .map(|a| self.eval_expr(a))
+                            .collect::<Result<_, _>>()?;
+                        self.dispatch_func_handle(&target, vals, names.len())?
+                    }
                     _ => self.eval_expr(expr)?,
                 };
                 match val {
@@ -3346,7 +3362,7 @@ impl Evaluator {
             return self.eval_feval(&fn_name, args.into_iter().skip(1).collect());
         }
         if let Some(func) = self.user_fns.get(name).cloned() {
-            return self.eval_user_fn(func, args);
+            return self.eval_user_fn_nargout(func, args, nargout);
         }
         self.call_builtin_tracked_nargout(name, args, nargout)
     }
@@ -3354,6 +3370,8 @@ impl Evaluator {
     /// Call a function by string name — dispatches to user_fns, env lambdas, then builtins.
     fn eval_feval(&mut self, name: &str, args: Vec<Value>) -> Result<Value, ScriptError> {
         if let Some(func) = self.user_fns.get(name).cloned() {
+            // feval itself is typically single-output at the call site;
+            // multi-output goes through MultiAssign → FuncHandle → dispatch.
             return self.eval_user_fn(func, args);
         }
         if let Some(env_val) = self.env.get(name).cloned() {
@@ -3376,6 +3394,17 @@ impl Evaluator {
         func: Value,
         args: Vec<Value>,
     ) -> Result<Value, ScriptError> {
+        self.call_callable_nargout(func, args, 1)
+    }
+
+    /// Like [`Self::call_callable`] but forwards `nargout` for multi-output
+    /// user functions / handles (optim Jacobians, ODE events).
+    pub(crate) fn call_callable_nargout(
+        &mut self,
+        func: Value,
+        args: Vec<Value>,
+        nargout: usize,
+    ) -> Result<Value, ScriptError> {
         match func {
             Value::Lambda {
                 params,
@@ -3383,12 +3412,14 @@ impl Evaluator {
                 captured_env,
             } => {
                 // Empty call_name suppresses per-call profiling; outer arrayfun captures total time.
+                // Lambdas are single-expression; multi-output only if the body
+                // itself yields a `Value::Tuple`.
                 self.eval_lambda_call("", &params, &body, captured_env, args)
             }
             Value::FuncHandle(name) => {
                 // Same rule as a direct `h(x)`: the handle names a function,
                 // not a variable that happens to share that name.
-                self.dispatch_func_handle(&name, args, 1)
+                self.dispatch_func_handle(&name, args, nargout)
             }
             other => Err(ScriptError::runtime(format!(
                 "expected a lambda or function handle, got {}",
@@ -3781,7 +3812,8 @@ impl Evaluator {
             vals
         };
 
-        // `pcg` takes function handles, so it runs on the evaluator.
+        // `pcg` and the optim / ODE solvers take function handles, so they
+        // run on the evaluator (same nargout path as MultiAssign).
         if name == "pcg" {
             let in_bytes: u64 = vals.iter().map(Self::value_bytes).sum();
             let tracking = self.profiler.enter("pcg");
@@ -3789,6 +3821,33 @@ impl Evaluator {
             if tracking {
                 let out = result.as_ref().map_or(0, Self::value_bytes);
                 self.profiler.exit("pcg", in_bytes, out);
+            }
+            return result;
+        }
+        if matches!(
+            name,
+            "optimset"
+                | "optimget"
+                | "fminsearch"
+                | "lsqnonlin"
+                | "lsqcurvefit"
+                | "odeset"
+                | "ode45"
+                | "ode23"
+        ) {
+            let in_bytes: u64 = vals.iter().map(Self::value_bytes).sum();
+            let tracking = self.profiler.enter(name);
+            let result = if matches!(
+                name,
+                "optimset" | "optimget" | "fminsearch" | "lsqnonlin" | "lsqcurvefit"
+            ) {
+                self.eval_optim_builtin(name, vals, nargout)
+            } else {
+                self.eval_ode_builtin(name, vals, nargout)
+            };
+            if tracking {
+                let out = result.as_ref().map_or(0, Self::value_bytes);
+                self.profiler.exit(name, in_bytes, out);
             }
             return result;
         }

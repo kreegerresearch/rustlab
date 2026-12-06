@@ -14400,7 +14400,10 @@ mod tensor3_index_tests {
                 assert_eq!(w[0].re, 111.0);
                 assert_eq!(w[3].re, 114.0);
             }
-            other => panic!("squeeze(A(1,1,:)) should be Vector, got {}", other.type_name()),
+            other => panic!(
+                "squeeze(A(1,1,:)) should be Vector, got {}",
+                other.type_name()
+            ),
         }
     }
 
@@ -22003,11 +22006,7 @@ mod log_axis_and_legend_tests {
                 Some(SeriesColor::Blue),
                 LineStyle::Solid,
             ),
-            (
-                "plot([1, 2, 3], [1, 2, 3], \"-o\")",
-                None,
-                LineStyle::Solid,
-            ),
+            ("plot([1, 2, 3], [1, 2, 3], \"-o\")", None, LineStyle::Solid),
             (
                 "plot([1, 2, 3], [1, 2, 3], \"r--s\")",
                 Some(SeriesColor::Red),
@@ -24228,5 +24227,216 @@ mod size_overflow_tests {
         let msg = eval_err("zeros(2^64)");
         assert!(msg.contains("non-negative integer"), "{msg}");
         assert_too_big("zeros(2^63, 1)");
+    }
+}
+
+// ─── Optimization + ODE solver script tests ───────────────────────────────────
+mod optim_ode_tests {
+    use crate::eval::value::Value;
+    use crate::{lexer, parser, Evaluator};
+
+    fn run_ev(src: &str) -> Evaluator {
+        let tokens = lexer::tokenize(src).unwrap();
+        let stmts = parser::parse(tokens).unwrap();
+        let mut ev = Evaluator::new();
+        ev.run(&stmts).unwrap();
+        ev
+    }
+
+    fn run_get(src: &str, var: &str) -> Value {
+        run_ev(src).get(var).cloned().unwrap_or(Value::None)
+    }
+
+    fn scalar_re(v: Value) -> f64 {
+        match v {
+            Value::Scalar(s) => s,
+            other => panic!("expected scalar, got {:?}", other),
+        }
+    }
+
+    fn vec_re(v: Value) -> Vec<f64> {
+        match v {
+            Value::Vector(v) => v.iter().map(|c| c.re).collect(),
+            Value::Matrix(m) if m.ncols() == 1 => m.column(0).iter().map(|c| c.re).collect(),
+            Value::Matrix(m) if m.nrows() == 1 => m.row(0).iter().map(|c| c.re).collect(),
+            other => panic!("expected vector, got {:?}", other),
+        }
+    }
+
+    fn matrix_last_col_first_component(y: Value) -> f64 {
+        match y {
+            Value::Matrix(m) => m[[m.nrows() - 1, 0]].re,
+            Value::Vector(v) => v[v.len() - 1].re,
+            other => panic!("expected matrix or vector for y, got {:?}", other),
+        }
+    }
+
+    // ── fminsearch ────────────────────────────────────────────────────────────
+
+    #[test]
+    fn fminsearch_rosenbrock() {
+        let src = "
+opts = optimset('Display', 'off');
+rosen = @(x) (1 - x(1))^2 + 100 * (x(2) - x(1)^2)^2;
+[x, fval, exitflag] = fminsearch(rosen, [-1.2; 1], opts);
+";
+        let ev = run_ev(src);
+        let x = vec_re(ev.get("x").cloned().unwrap());
+        assert!((x[0] - 1.0).abs() < 1e-4, "x(1) ≈ 1, got {}", x[0]);
+        assert!((x[1] - 1.0).abs() < 1e-4, "x(2) ≈ 1, got {}", x[1]);
+        let fval = scalar_re(ev.get("fval").cloned().unwrap());
+        assert!(fval < 1e-8, "fval should be < 1e-8, got {}", fval);
+        assert_eq!(scalar_re(ev.get("exitflag").cloned().unwrap()), 1.0);
+    }
+
+    #[test]
+    fn fminsearch_scalar_quadratic() {
+        let src = "
+opts = optimset('Display', 'off');
+x = fminsearch(@(x) (x - 3)^2, 0, opts);
+";
+        let x = scalar_re(run_get(src, "x"));
+        assert!((x - 3.0).abs() < 1e-6, "minimum at x ≈ 3, got {}", x);
+    }
+
+    // ── nonlinear least squares ───────────────────────────────────────────────
+
+    #[test]
+    fn lsqcurvefit_exponential() {
+        let src = "
+ptrue = [2; 0.5];
+t = linspace(0, 2, 30);
+ydata = ptrue(1) * exp(-ptrue(2) * t);
+model = @(p, tdata) p(1) * exp(-p(2) * tdata);
+opts = optimset('Display', 'off');
+p = lsqcurvefit(model, [1; 0.1], t, ydata, opts);
+";
+        let p = vec_re(run_get(src, "p"));
+        assert!((p[0] - 2.0).abs() < 1e-3, "p(1) ≈ 2, got {}", p[0]);
+        assert!((p[1] - 0.5).abs() < 1e-3, "p(2) ≈ 0.5, got {}", p[1]);
+    }
+
+    #[test]
+    fn lsqnonlin_residual() {
+        let src = "
+ptrue = [2; 0.5];
+t = linspace(0, 2, 30);
+ydata = ptrue(1) * exp(-ptrue(2) * t);
+residual = @(p) p(1) * exp(-p(2) * t) - ydata;
+opts = optimset('Display', 'off');
+p = lsqnonlin(residual, [1; 0.1], opts);
+";
+        let p = vec_re(run_get(src, "p"));
+        assert!((p[0] - 2.0).abs() < 1e-3, "p(1) ≈ 2, got {}", p[0]);
+        assert!((p[1] - 0.5).abs() < 1e-3, "p(2) ≈ 0.5, got {}", p[1]);
+    }
+
+    // ── ode45 / ode23 ─────────────────────────────────────────────────────────
+
+    #[test]
+    fn ode45_exponential_decay() {
+        let src = "
+[t, y] = ode45(@(t, y) -y, [0, 1], 1);
+";
+        let y_end = matrix_last_col_first_component(run_get(src, "y"));
+        let expected = (-1.0_f64).exp();
+        assert!(
+            (y_end - expected).abs() < 5e-3,
+            "y(end) ≈ exp(-1), got {} expected {}",
+            y_end,
+            expected
+        );
+    }
+
+    #[test]
+    fn ode45_tspan_grid() {
+        let src = "
+tspan = 0:0.1:1;
+[t, y] = ode45(@(t, y) -y, tspan, 1);
+";
+        let t = vec_re(run_get(src, "t"));
+        let y = vec_re(run_get(src, "y"));
+        assert_eq!(t.len(), 11, "tspan grid should produce 11 time points");
+        assert_eq!(y.len(), 11);
+        for (ti, yi) in t.iter().zip(y.iter()) {
+            let err = (yi - (-ti).exp()).abs();
+            assert!(err < 5e-3, "t={ti} y={yi} err={err}");
+        }
+    }
+
+    #[test]
+    fn ode23_decay() {
+        let src = "
+[t, y] = ode23(@(t, y) -y, [0, 1], 1);
+";
+        let y_end = matrix_last_col_first_component(run_get(src, "y"));
+        let expected = (-1.0_f64).exp();
+        assert!(
+            (y_end - expected).abs() < 5e-3,
+            "ode23: y(end) ≈ exp(-1), got {}",
+            y_end
+        );
+    }
+
+    #[test]
+    fn ode45_bouncing_ball() {
+        let src = "
+function [value, isterminal, direction] = bounce(t, y)
+  value = y(1);
+  isterminal = 1;
+  direction = -1;
+end
+ballode = @(t, y) [y(2); -9.8];
+opts = odeset('Events', @bounce, 'RelTol', 1e-6, 'AbsTol', 1e-8);
+[t, y, te, ye, ie] = ode45(ballode, [0, 10], [10; 0], opts);
+";
+        let ev = run_ev(src);
+        let te = vec_re(ev.get("te").cloned().unwrap());
+        assert_eq!(te.len(), 1, "expected one ground-impact event");
+        let exact = (2.0 * 10.0 / 9.8_f64).sqrt();
+        assert!(
+            (te[0] - exact).abs() < 1e-4,
+            "te ≈ sqrt(2h/g), got {} exact {exact}",
+            te[0]
+        );
+        let t = vec_re(ev.get("t").cloned().unwrap());
+        let t_end = t[t.len() - 1];
+        assert!(
+            (t_end - te[0]).abs() < 1e-9,
+            "integration should stop at event: t(end)={t_end} te={}",
+            te[0]
+        );
+        let ye = vec_re(ev.get("ye").cloned().unwrap());
+        assert!(ye[0].abs() < 1e-3, "height at event ≈ 0, got {}", ye[0]);
+    }
+
+    #[test]
+    fn optimset_optimget_roundtrip() {
+        let src = "
+opts = optimset('TolX', 1e-6);
+tol = optimget(opts, 'TolX');
+";
+        let tol = scalar_re(run_get(src, "tol"));
+        assert!((tol - 1e-6).abs() < 1e-15);
+    }
+
+    #[test]
+    fn van_der_pol_runs() {
+        let src = "
+mu = 1;
+vdp = @(t, y) [y(2); mu * (1 - y(1)^2) * y(2) - y(1)];
+[t, y] = ode45(vdp, [0, 20], [2; 0]);
+";
+        let ev = run_ev(src);
+        let t = vec_re(ev.get("t").cloned().unwrap());
+        assert!(t.len() > 10, "expected a non-trivial time grid");
+        let y = match ev.get("y").cloned().unwrap() {
+            Value::Matrix(m) => m,
+            other => panic!("expected matrix y, got {:?}", other),
+        };
+        let y1_end = y[[y.nrows() - 1, 0]].re;
+        let y2_end = y[[y.nrows() - 1, 1]].re;
+        assert!(y1_end.is_finite(), "y1(end) should be finite");
+        assert!(y2_end.is_finite(), "y2(end) should be finite");
     }
 }
