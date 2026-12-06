@@ -6,6 +6,17 @@ several PRs while that version is current. **Breaking / behavior changes**
 get their own subsection with migration guidance — downstream script owners
 should re-validate against those entries when upgrading.
 
+## 0.3.120
+
+### Added
+- **Estimation toolbox** (`help` / `rustlab docs estimation`): state estimation and IMU orientation filters for scripts (e.g. biped IMU fusion).
+- **`[L, P, E] = lqe(A, G, C, Q, R[, N])`**: continuous linear-quadratic estimator (MATLAB-compatible). Dual of `lqr` via the existing CARE solver; `L` is the Kalman gain for `ẋ̂ = A x̂ + L(y − C x̂)`.
+- **`[kest, L, P] = kalman(sys, Qn, Rn[, Nn])`**: steady-state Kalman filter design from a continuous `ss` plant with noise channels in `[B G]` / `[D H]`. Continuous-time only (`ss` does not store `Ts`); noise feedthrough `H` must be zero (MATLAB continuous-time restriction). `L`/`P` match `lqe`.
+- **`kf_predict` / `kf_update`**: discrete linear Kalman predict/update steps (optional Joseph form on update).
+- **`ekf_predict` / `ekf_update`**: extended Kalman steps with function handles; analytic Jacobians or `[]` for central finite differences. Function-based API (not MATLAB `trackingEKF` System objects).
+- **`madgwick` / `mahony`**: Madgwick (2011) and Mahony (2008) AHRS step functions; gyro in rad/s; quaternion `[w; x; y; z]`; optional magnetometer. Unlike MATLAB `imufilter` / `ahrsfilter` (error-state KFs with bias / disturbance estimation), these are the published complementary / gradient-descent updates with explicit gains.
+- Examples under `examples/estimation/` and notebook `examples/notebooks/imu_tilt_estimation.md` (Madgwick / Mahony / EKF tilt comparison on synthetic IMU data).
+
 ## 0.3.119
 
 ### Added

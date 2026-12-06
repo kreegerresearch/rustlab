@@ -487,6 +487,22 @@ pub const HELP: &[HelpEntry] = &[
         detail: "[K, S, P] = lqr(A, B, Q, R)\n[K, S, P] = lqr(A, B, Q, R, N)\n[K, S, P] = lqr(sys, Q, R[, N])\n  A,B / sys — plant (matrices or ss())\n  Q   — state weight (n×n, PSD)\n  R   — input weight (m×m, positive definite)\n  N   — optional cross term (n×m)\n  K   — gain with u = -K*x\n  S   — CARE solution\n  P   — eig(A - B*K)\n\nExample:\n  [K, S, P] = lqr([0,1;0,0], [0;1], eye(2), 1)" },
     HelpEntry { name: "dlqr", brief: "Discrete Linear-Quadratic Regulator design",
         detail: "[K, S, P] = dlqr(A, B, Q, R)\n[K, S, P] = dlqr(A, B, Q, R, N)\n  A,B — discrete plant matrices\n  Q,R — state / input weights (R positive definite)\n  N   — optional cross term\n  K   — gain with u = -K*x\n  S   — DARE solution\n  P   — eig(A - B*K)\n\nExample:\n  Ts = 0.1; A = [1,Ts;0,1]; B = [0.5*Ts^2; Ts];\n  [K, S, P] = dlqr(A, B, eye(2), 1)" },
+    HelpEntry { name: "lqe", brief: "Continuous linear-quadratic estimator (Kalman gain)",
+        detail: "[L, P, E] = lqe(A, G, C, Q, R)\n[L, P, E] = lqe(A, G, C, Q, R, N)\n  A,G,C — plant / process-noise / output matrices\n  Q     — E[w w'] (nw×nw)\n  R     — E[v v'] (ny×ny, positive definite)\n  N     — optional E[w v'] (nw×ny)\n  L     — gain for ẋ̂ = A x̂ + L (y − C x̂)\n  P     — CARE solution (error covariance)\n  E     — eig(A − L C)\n\nDual of lqr: L = lqr(A', C', G*Q*G', R[, G*N])'.\n\nExample:\n  [L, P, E] = lqe([0,1;1,0], [1;1], [1,0], 1, 1)" },
+    HelpEntry { name: "kalman", brief: "Steady-state Kalman filter design from an ss plant",
+        detail: "[kest, L, P] = kalman(sys, Qn, Rn)\n[kest, L, P] = kalman(sys, Qn, Rn, Nn)\n  sys — ss(A, [B G], C, [D H]); last size(Qn,1) inputs are noise\n  Qn  — E[w w'], Rn — E[v v'], Nn — optional E[w v']\n  kest — estimator ss with inputs [u; y], outputs [ŷ; x̂]\n  L,P  — Kalman gain and steady-state error covariance\n\nContinuous-time only (ss has no Ts). Noise feedthrough H must be 0.\n\nExample:\n  sys = ss(A, [B, G], C, zeros(1, 2));\n  [kest, L, P] = kalman(sys, 1, 0.1)" },
+    HelpEntry { name: "kf_predict", brief: "Linear Kalman filter predict step",
+        detail: "[x, P] = kf_predict(x, P, A, Q)\n[x, P] = kf_predict(x, P, A, B, u, Q)\n  x⁻ = A x + B u\n  P⁻ = A P A' + Q\n\nExample:\n  [x, P] = kf_predict(x, P, A, Q)" },
+    HelpEntry { name: "kf_update", brief: "Linear Kalman filter measurement update",
+        detail: "[x, P, K] = kf_update(x, P, y, C, R)\n[x, P, K] = kf_update(x, P, y, C, R, \"joseph\")\n  K  = P C' (C P C' + R)⁻¹\n  x⁺ = x + K (y − C x)\n  P⁺ = (I − K C) P   (or Joseph form)\n\nExample:\n  [x, P, K] = kf_update(x, P, y, C, R)" },
+    HelpEntry { name: "ekf_predict", brief: "Extended Kalman filter predict (function handle)",
+        detail: "[x, P] = ekf_predict(x, P, f, F, Q)\n[x, P] = ekf_predict(x, P, f, F, u, Q)\n  f — @(x) or @(x,u) process model\n  F — analytic Jacobian, or [] for central differences\n  x⁻ = f(x[, u]);  P⁻ = F P F' + Q\n\nLighter than MATLAB trackingEKF objects — one step, no gating.\n\nExample:\n  [x, P] = ekf_predict(x, P, @(x) x + dt*sin(x), [], Q)" },
+    HelpEntry { name: "ekf_update", brief: "Extended Kalman filter update (function handle)",
+        detail: "[x, P, K] = ekf_update(x, P, y, h, H, R)\n  h — @(x) measurement model\n  H — analytic Jacobian, or [] for central differences\n\nExample:\n  [x, P, K] = ekf_update(x, P, y, @(x) x^3, [], R)" },
+    HelpEntry { name: "madgwick", brief: "Madgwick AHRS / IMU orientation filter step",
+        detail: "q = madgwick(q, gyro, accel, beta, dt)\nq = madgwick(q, gyro, accel, mag, beta, dt)\n  q     — [w;x;y;z] unit quaternion\n  gyro  — rad/s (3×1)\n  accel — body acceleration / gravity direction\n  mag   — optional magnetometer (MARG)\n  beta  — gradient gain (≥ 0)\n  dt    — sample period (s)\n\nDiffers from MATLAB imufilter/ahrsfilter (error-state KF with bias\nstates): this is the published Madgwick step algorithm.\n\nExample:\n  q = madgwick([1;0;0;0], gyro, accel, 0.1, 0.01)" },
+    HelpEntry { name: "mahony", brief: "Mahony AHRS / IMU orientation filter step",
+        detail: "q = mahony(q, gyro, accel, kp, ki, dt)\n[q, eInt] = mahony(q, gyro, accel, kp, ki, dt, eInt)\n[q, eInt] = mahony(q, gyro, accel, mag, kp, ki, dt, eInt)\n  kp, ki — proportional / integral gains\n  eInt   — carried integral feedback (3×1), default 0\n\nGyro in rad/s. See madgwick for MATLAB imufilter/ahrsfilter contrast.\n\nExample:\n  [q, eInt] = mahony(q, gyro, accel, 2, 0.01, 0.01, eInt)" },
     HelpEntry { name: "rlocus", brief: "Root locus plot",
         detail: "rlocus(G)  — plot closed-loop pole trajectories as loop gain K sweeps 0 → ∞\n\nEach coloured path shows where one pole moves as K increases.\nOpen-loop poles are the starting points (K=0).\n\nExample:\n  s = tf(\"s\")\n  G = 1 / (s * (s + 1))\n  rlocus(G)" },
     // S-parameters (RF Toolbox — Phase 1)
@@ -1912,6 +1928,22 @@ pub static CATEGORIES: &[CategoryRow] = &[
         subcategory: "Simulation",
         names: &["rk4"],
     },
+    // ── estimation ───────────────────────────────────────────────────────
+    CategoryRow {
+        toolbox: "estimation",
+        subcategory: "Steady-state design",
+        names: &["lqe", "kalman"],
+    },
+    CategoryRow {
+        toolbox: "estimation",
+        subcategory: "Kalman steps",
+        names: &["kf_predict", "kf_update", "ekf_predict", "ekf_update"],
+    },
+    CategoryRow {
+        toolbox: "estimation",
+        subcategory: "AHRS / IMU",
+        names: &["madgwick", "mahony"],
+    },
     // ── rf ───────────────────────────────────────────────────────────────
     CategoryRow {
         toolbox: "rf",
@@ -2115,7 +2147,8 @@ pub static CATEGORIES: &[CategoryRow] = &[
 /// toolboxes in `print_help_detail` when the topic matches a toolbox name.
 pub static TOOLBOXES: &[&str] = &[
     "language", "math", "linalg", "stats", "finance", "robotics", "sparse", "dsp", "spectral",
-    "controls", "rf", "pde", "plot", "audio",
+    "controls", "estimation", "rf", "pde", "plot", "audio",
+
 ];
 
 /// Return the toolbox name that owns `entry_name`, or `"uncategorized"` if

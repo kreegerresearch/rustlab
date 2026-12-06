@@ -3,6 +3,7 @@ pub mod builtins;
 pub(crate) mod c2d;
 pub mod decomposition;
 pub(crate) mod elementwise;
+pub(crate) mod estimation;
 pub mod fast_hash;
 pub(crate) mod fdtd;
 mod fec;
@@ -3782,8 +3783,8 @@ impl Evaluator {
             vals
         };
 
-        // `pcg` / `numjac` / `ikine_dls` take function handles, so they run
-        // on the evaluator rather than the stateless builtin registry.
+        // `pcg` / EKF / `numjac` / `ikine_dls` take function handles, so they
+        // run on the evaluator rather than the stateless builtin registry.
         if name == "pcg" {
             let in_bytes: u64 = vals.iter().map(Self::value_bytes).sum();
             let tracking = self.profiler.enter("pcg");
@@ -3791,6 +3792,26 @@ impl Evaluator {
             if tracking {
                 let out = result.as_ref().map_or(0, Self::value_bytes);
                 self.profiler.exit("pcg", in_bytes, out);
+            }
+            return result;
+        }
+        if name == "ekf_predict" {
+            let in_bytes: u64 = vals.iter().map(Self::value_bytes).sum();
+            let tracking = self.profiler.enter("ekf_predict");
+            let result = self.eval_ekf_predict(vals);
+            if tracking {
+                let out = result.as_ref().map_or(0, Self::value_bytes);
+                self.profiler.exit("ekf_predict", in_bytes, out);
+            }
+            return result;
+        }
+        if name == "ekf_update" {
+            let in_bytes: u64 = vals.iter().map(Self::value_bytes).sum();
+            let tracking = self.profiler.enter("ekf_update");
+            let result = self.eval_ekf_update(vals);
+            if tracking {
+                let out = result.as_ref().map_or(0, Self::value_bytes);
+                self.profiler.exit("ekf_update", in_bytes, out);
             }
             return result;
         }

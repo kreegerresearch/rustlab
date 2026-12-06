@@ -1,0 +1,22 @@
+# lqe / kalman — steady-state Kalman gain from CARE (dual of lqr)
+# Plant: unstable oscillator with process noise through G.
+
+A = [0, 1; 1, 0];
+G = [1; 1];
+C = [1, 0];
+Q = 1;
+R = 1;
+
+[L, P, E] = lqe(A, G, C, Q, R);
+print(L)
+print(1 + sqrt(2))   # analytic |L|
+print(E)             # estimator poles (Hurwitz)
+
+# Same design via kalman(ss(...)): last size(Qn,1) inputs are noise
+Bu = [0; 1];
+D = zeros(1, 2);
+sys = ss(A, [Bu, G], C, D);
+[kest, Lk, Pk] = kalman(sys, Q, R);
+print(norm(L - Lk))
+print(size(kest.B))  # [n, nu+ny] = [2, 2]
+print(size(kest.C))  # [ny+n, n] = [3, 2]

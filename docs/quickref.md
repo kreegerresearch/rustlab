@@ -436,6 +436,21 @@ Examples: `examples/robotics/*.rlab`, notebook `examples/notebooks/biped_leg_ik.
 
 ---
 
+## Estimation
+
+| Function | Description |
+|---|---|
+| `[L, P, E] = lqe(A, G, C, Q, R[, N])` | Continuous LQE (dual of `lqr` / CARE); Kalman gain `L` |
+| `[kest, L, P] = kalman(sys, Qn, Rn[, Nn])` | Steady-state Kalman design from continuous `ss`; `H` must be 0 |
+| `[x, P] = kf_predict(x, P, A, Q)` / `kf_predict(x, P, A, B, u, Q)` | Discrete linear Kalman predict |
+| `[x, P, K] = kf_update(x, P, y, C, R[, "joseph"])` | Discrete linear Kalman update |
+| `[x, P] = ekf_predict(x, P, f, F, Q)` / with `u` | EKF predict (`F = []` → numerical Jacobian) |
+| `[x, P, K] = ekf_update(x, P, y, h, H, R)` | EKF update (`H = []` → numerical Jacobian) |
+| `q = madgwick(q, gyro, accel[, mag], beta, dt)` | Madgwick AHRS step; gyro rad/s; `q = [w;x;y;z]` |
+| `[q, eInt] = mahony(q, gyro, accel[, mag], kp, ki, dt[, eInt])` | Mahony AHRS step with optional integral error |
+
+---
+
 ## S-Parameters (RF)
 
 Phases 1–2: data type, Touchstone I/O, accessors, parameter-set conversions, cascade/deembed/renormalise. Smith chart, network plots, and analysis (VSWR, K, gain circles) ship in later phases.
