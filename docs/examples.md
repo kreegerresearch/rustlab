@@ -1463,3 +1463,15 @@ State estimation and IMU orientation filters (`lqe`, `kalman`, `kf_*`,
 | `imu_ahrs.rlab` | Madgwick / Mahony on synthetic static tilt (quaternion error) |
 
 Companion notebook: `examples/notebooks/imu_tilt_estimation.md`.
+
+## `examples/robotics/`
+
+MATLAB-compatible rotations, quaternions, SE(3), and serial-chain FK/IK.
+Run with `rustlab run examples/robotics/<name>.rlab`.
+
+| File | What it shows |
+|------|----------------|
+| `rotations.rlab` | `rotx` / quat / Euler round-trips, Aerospace `quatrotate`, SE(3) inverse identity, `wrapToPi` endpoints |
+| `two_link_ik.rlab` | Planar 2-link DH FK, `ikine_dls` to a target, reachability arc plot |
+
+Companion notebook: `examples/notebooks/biped_leg_ik.md`.

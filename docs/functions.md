@@ -847,6 +847,111 @@ irr([-100000, 10000, 20000, 30000, 40000, 50000])   # → ≈ 0.1201
 
 ---
 
+## Robotics
+
+MATLAB-compatible rotations, quaternions, SE(3) transforms, and serial-chain
+kinematics. Pure-Rust core: `rustlab-core/src/robotics.rs`. Worked scripts:
+`examples/robotics/`; notebook: `examples/notebooks/biped_leg_ik.md`.
+
+**Representation.** Quaternions are scalar-first `1×4` rows `[w x y z]`
+(Robotics System Toolbox / Aerospace Toolbox). Rotation matrices are `3×3`
+premultiply (`y = R*x`). Homogeneous transforms are `4×4`. Default Euler
+sequence is `"ZYX"`: angles are `[zAngle, yAngle, xAngle]` in **radians**
+(intrinsic Z-Y-X). `rotx` / `roty` / `rotz` take **degrees** (Phased Array
+Toolbox). `quatrotate` follows Aerospace **passive** frame rotation
+(`v' = q⁻¹ ⊗ [0 v] ⊗ q`, equal to `quat2rotm(q)' * v'`); for active point
+rotation use `quat2rotm(q)*v`.
+
+### `wrapToPi(lambda)` / `wrapTo2Pi(lambda)` / `wrapTo180(lon)` / `wrapTo360(lon)`
+Mapping Toolbox angle wrapping, element-wise. Endpoint rules: `±π` / `±180`
+keep their sign; positive multiples of `2π` / `360` map to the upper endpoint;
+negative multiples map to `0`.
+```
+wrapToPi([-2*pi, pi, 3*pi])     # → [0, pi, -pi]  (within float)
+wrapTo360([-180, 0, 360])       # → [180, 0, 360]
+```
+
+### `rotx(ang)` / `roty(ang)` / `rotz(ang)`
+`3×3` elementary rotations about the corresponding axis. Angle in **degrees**.
+```
+R = rotx(30);                   # Phased Array Toolbox example
+y = R * [2; -2; 4];
+```
+
+### `quaternion([w x y z])` / `quaternion(w, x, y, z)`
+Build a `1×4` quaternion row. Does not normalise — use `quatnormalize`.
+
+### `quatnormalize(q)` / `quatconj(q)` / `quatmultiply(q, r)`
+Unit-normalise, conjugate `[w −x −y −z]`, and Hamilton product (Aerospace).
+```
+quatmultiply([1 0 1 0], [1 0.5 0.5 0.75])   # → [0.5, 1.25, 1.5, 0.25]
+```
+
+### `quatrotate(q, r)`
+Passive (frame) rotate of `1×3` or `m×3` row vectors by unit quaternion `q`.
+```
+quatrotate([1 0 1 0], [1 1 1])              # → [-1, 1, 1]
+```
+
+### `quat2rotm(q)` / `rotm2quat(R)`
+Quaternion ↔ `3×3` premultiply rotation matrix (Robotics Toolbox).
+
+### `eul2quat(eul [, sequence])` / `quat2eul(q [, sequence])`
+### `eul2rotm(eul [, sequence])` / `rotm2eul(R [, sequence])`
+Euler angles (radians) ↔ quaternion / rotation matrix. Default `sequence`
+is `"ZYX"`; also `"XYZ"`, `"ZYZ"`, and other three-letter axis strings.
+```
+eul2quat([0, pi/2, 0])                      # → ≈ [0.7071, 0, 0.7071, 0]
+```
+
+### `slerp(q1, q2, t)`
+Spherical linear interpolation on the unit sphere, `t ∈ [0, 1]`, shortest arc.
+
+### `trvec2tform(t)` / `tform2trvec(T)` / `rotm2tform(R)` / `tform2rotm(T)`
+Translation vector (`1×3` or `3×1`) and rotation matrix ↔ `4×4` SE(3).
+
+### `tformmul(T1, T2, …)` / `tforminv(T)`
+Compose homogeneous transforms left-to-right (`T1*T2*…`) and invert a rigid
+motion as `[R' −R'*t; 0 0 0 1]`.
+
+### `fkine_dh(dh, q)` / `[T, Ti] = fkine_dh(dh, q)`
+Serial forward kinematics from a standard DH table. `dh` is `n×4`
+`[a, alpha, d, theta]` (radians). `q` (`n×1`) replaces `theta` for each
+revolute joint. Product per joint: `RotZ(θ)·TransZ(d)·TransX(a)·RotX(α)` —
+MATLAB `setFixedTransform(..., "dh")`. Optional `Ti` is a `4×4×n` Tensor3 of
+intermediate frames after each joint.
+```
+dh = [1 0 0 0; 1 0 0 0];
+T = fkine_dh(dh, [pi/2; 0]);
+p = tform2trvec(T);                         # → [0, 1, 0]  (approx)
+```
+
+### `fkine_joints(axes, offsets, q)` / `[T, Ti] = …`
+Serial FK from an `n×3` list of joint axes and the same-shaped body offsets.
+Each joint: rotate by `q(i)` about `axes(i,:)`, then translate by
+`offsets(i,:)` in the new frame. Handy for planar biped legs without a full
+DH table.
+
+### `numjac(f, x [, step])`
+Central-difference numerical Jacobian of a lambda / function handle
+`f: R^n → R^m`. Default step `1e-6` scaled by `1+|x_j|`. Returns `m×n`.
+```
+J = numjac(@(x) [2*x(1)+3*x(2); 4*x(1)], [1; -2]);
+```
+
+### `ikine_dls(fk, target, q0 [, damping, tol, maxit, jac_step])`
+Damped least-squares (Levenberg–Marquardt) inverse kinematics.
+`fk(q)` may return a position (`3×1`), pose features (`6×1` / length-16 flat
+`4×4`), or a `4×4` matrix (auto: length-3 target → translation only; length-6
+→ `[p; rotvec(R)]` vs identity). Defaults: `damping=0.05`, `tol=1e-8`,
+`maxit=100`, `jac_step=1e-6`. Multi-output form `[q, converged, iters]`.
+```
+fk = @(q) fkine_dh(dh, q);
+[q, ok, it] = ikine_dls(fk, [1.2; 0.9; 0], [0.3; 0.4]);
+```
+
+---
+
 ## ML / Activation Functions
 
 ### `softmax(v)` / `softmax(M)` / `softmax(M, dim)`

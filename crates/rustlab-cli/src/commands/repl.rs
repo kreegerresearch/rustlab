@@ -956,6 +956,65 @@ pub const HELP: &[HelpEntry] = &[
         detail: "xor(a, b)  — true where the sides differ. Same shape\n  rules as and and or. A scalar result is bool." },
     HelpEntry { name: "widget", brief: "Read an interactive notebook widget's current value",
         detail: "widget(name)  — return the current value of a notebook widget\n  Notebook-only: a ```rustlab-widget``` fence declares a control\n  (slider / number → number, option → string); widget(\"name\") reads\n  its live value. Under `notebook watch`, moving the control re-runs\n  the blocks that read it. In batch `notebook render` it returns the\n  declared default. Errors outside a notebook, or on an unknown name.\n\nExample (in a notebook):\n  ```rustlab-widget\n  name = \"cutoff\"\n  type = \"slider\"\n  min = 0.1\n  max = 10\n  default = 1\n  ```\n  fc = widget(\"cutoff\");   % current slider value" },
+    // Robotics / rotations / SE(3)
+    HelpEntry { name: "wrapToPi", brief: "Wrap angles (rad) to [−π, π]",
+        detail: "wrapToPi(lambda)  — Mapping Toolbox. ±π keep their sign; ±2π → 0.\n  Element-wise over scalars / vectors / matrices.\n\n  wrapToPi(pi) → pi;  wrapToPi([-2*pi, pi+1]) → [0, -2.1416…]" },
+    HelpEntry { name: "wrapTo2Pi", brief: "Wrap angles (rad) to [0, 2π]",
+        detail: "wrapTo2Pi(lambda)  — Mapping Toolbox. 0 → 0; +2π → 2π; −2π → 0." },
+    HelpEntry { name: "wrapTo180", brief: "Wrap angles (deg) to [−180, 180]",
+        detail: "wrapTo180(lon)  — Mapping Toolbox. ±180 keep their sign." },
+    HelpEntry { name: "wrapTo360", brief: "Wrap angles (deg) to [0, 360]",
+        detail: "wrapTo360(lon)  — Mapping Toolbox. 0 → 0; +360 → 360; −360 → 0." },
+    HelpEntry { name: "rotx", brief: "3×3 rotation about +x (degrees)",
+        detail: "R = rotx(ang)  — Phased Array Toolbox. Premultiply: y = R*v.\n  Counter-clockwise looking along +x. Angle in degrees.\n\n  rotx(30) * [2; -2; 4]" },
+    HelpEntry { name: "roty", brief: "3×3 rotation about +y (degrees)",
+        detail: "R = roty(ang)  — Phased Array Toolbox. Premultiply; degrees." },
+    HelpEntry { name: "rotz", brief: "3×3 rotation about +z (degrees)",
+        detail: "R = rotz(ang)  — Phased Array Toolbox. Premultiply; degrees." },
+    HelpEntry { name: "quaternion", brief: "Build a scalar-first quaternion [w x y z]",
+        detail: "quaternion([w x y z])  or  quaternion(w, x, y, z)\n  Returns a 1×4 row. Does not normalise — use quatnormalize.\n  Representation matches MATLAB Robotics / Aerospace." },
+    HelpEntry { name: "quatnormalize", brief: "Unit-normalise a quaternion",
+        detail: "quatnormalize(q)  — Aerospace Toolbox. q is 1×4 [w x y z]." },
+    HelpEntry { name: "quatconj", brief: "Quaternion conjugate [w −x −y −z]",
+        detail: "quatconj(q)  — Aerospace Toolbox." },
+    HelpEntry { name: "quatmultiply", brief: "Hamilton product q ⊗ r",
+        detail: "quatmultiply(q, r)  — Aerospace Toolbox. Scalar-first [w x y z].\n  Not commutative. Example: quatmultiply([1 0 1 0], [1 0.5 0.5 0.75])" },
+    HelpEntry { name: "quatrotate", brief: "Passive (frame) rotate of row vectors by q",
+        detail: "n = quatrotate(q, r)  — Aerospace Toolbox.\n  q is 1×4; r is 1×3 or m×3. Passive: v' = q⁻¹⊗[0 v]⊗q\n  (= quat2rotm(q)' * v'). For active point rotation use quat2rotm(q)*v." },
+    HelpEntry { name: "quat2rotm", brief: "Quaternion → 3×3 premultiply rotation matrix",
+        detail: "R = quat2rotm(q)  — Robotics Toolbox. y = R*x." },
+    HelpEntry { name: "rotm2quat", brief: "3×3 rotation matrix → unit quaternion",
+        detail: "q = rotm2quat(R)  — Robotics Toolbox. Returns 1×4 [w x y z]." },
+    HelpEntry { name: "eul2quat", brief: "Euler angles (rad) → quaternion",
+        detail: "q = eul2quat(eul)            — default sequence \"ZYX\"\nq = eul2quat(eul, sequence)  — e.g. \"ZYX\", \"XYZ\", \"ZYZ\"\n  For \"ZYX\", eul = [zAngle yAngle xAngle] (intrinsic). Point is\n  rotated x then y then z. Example: eul2quat([0 pi/2 0])" },
+    HelpEntry { name: "quat2eul", brief: "Quaternion → Euler angles (rad)",
+        detail: "eul = quat2eul(q)  /  quat2eul(q, sequence)\n  Default \"ZYX\" → [z y x]." },
+    HelpEntry { name: "eul2rotm", brief: "Euler angles (rad) → rotation matrix",
+        detail: "R = eul2rotm(eul)  /  eul2rotm(eul, sequence)\n  Default \"ZYX\". Premultiply form." },
+    HelpEntry { name: "rotm2eul", brief: "Rotation matrix → Euler angles (rad)",
+        detail: "eul = rotm2eul(R)  /  rotm2eul(R, sequence)\n  Default \"ZYX\"." },
+    HelpEntry { name: "slerp", brief: "Spherical linear interpolation of quaternions",
+        detail: "q = slerp(q1, q2, T)  — T in [0, 1]; shortest arc (Robotics slerp).\n  slerp(eul2quat([pi/4 0 0]), eul2quat([-pi/4 0 0]), 0.5) → identity" },
+    HelpEntry { name: "trvec2tform", brief: "Translation vector → 4×4 transform",
+        detail: "T = trvec2tform([x y z])  — Robotics Toolbox." },
+    HelpEntry { name: "tform2trvec", brief: "Extract translation from a 4×4 transform",
+        detail: "p = tform2trvec(T)  — 1×3 row." },
+    HelpEntry { name: "rotm2tform", brief: "3×3 rotation → 4×4 transform (zero translation)",
+        detail: "T = rotm2tform(R)" },
+    HelpEntry { name: "tform2rotm", brief: "Extract 3×3 rotation from a 4×4 transform",
+        detail: "R = tform2rotm(T)" },
+    HelpEntry { name: "tformmul", brief: "Compose homogeneous transforms (left-to-right)",
+        detail: "T = tformmul(T1, T2, …)  — same as T1*T2*… for 4×4 SE(3)." },
+    HelpEntry { name: "tforminv", brief: "SE(3) inverse [R' −R'*t; 0 0 0 1]",
+        detail: "Ti = tforminv(T)  — cheaper/exact vs general inv for rigid motions." },
+    HelpEntry { name: "fkine_dh", brief: "Serial FK from standard DH parameters",
+        detail: "T = fkine_dh(dh, q)\n[T, Ti] = fkine_dh(dh, q)\n  dh is n×4 [a alpha d theta] (radians). q (n×1) replaces theta for\n  each revolute joint (MATLAB setFixedTransform \"dh\" convention).\n  Transform: RotZ(θ)·TransZ(d)·TransX(a)·RotX(α).\n  Ti is a 4×4×n Tensor3 of intermediate frames after each joint.\n\n  dh = [1 0 0 0; 1 0 0 0]; T = fkine_dh(dh, [pi/2; 0]);" },
+    HelpEntry { name: "fkine_joints", brief: "Serial FK from joint axes + offsets",
+        detail: "T = fkine_joints(axes, offsets, q)\n[T, Ti] = fkine_joints(axes, offsets, q)\n  axes / offsets are n×3. For each joint: rotate by q(i) about\n  axes(i,:), then translate by offsets(i,:) in the new frame.\n  Handy for planar biped legs without a full DH table." },
+    HelpEntry { name: "numjac", brief: "Numerical Jacobian (central differences)",
+        detail: "J = numjac(f, x)\nJ = numjac(f, x, step)\n  f is a lambda/handle R^n→R^m; x is n×1. Default step 1e-6\n  (scaled by 1+|x_j|). J is m×n.\n\n  numjac(@(x) [2*x(1)+3*x(2); 4*x(1)], [1; -2])" },
+    HelpEntry { name: "ikine_dls", brief: "Damped least-squares inverse kinematics",
+        detail: "[q, ok, iter] = ikine_dls(fk, target, q0)\nikine_dls(fk, target, q0, damping, tol, maxit, jac_step)\n  fk(q) → position (3×1), pose features (6×1), flat 4×4 (16), or a\n  4×4 matrix (auto: length-3 target → translation; length-6 →\n  [p; rotvec(R)] vs identity). Defaults: damping=0.05, tol=1e-8,\n  maxit=100, jac_step=1e-6.\n\n  fk = @(q) fkine_dh(dh, q);\n  [q, ok] = ikine_dls(fk, [1;1;0], [0.2;0.2]);" },
 ];
 
 fn whos_type(v: &rustlab_script::Value) -> &'static str {
@@ -1396,13 +1455,14 @@ pub(crate) fn run_script_source(src: &str, ev: &mut Evaluator) -> bool {
 /// header with no subheader.
 ///
 /// Toolbox display order is the order rows first appear in this table. The
-/// 13 top-level toolboxes are:
+/// 14 top-level toolboxes are:
 ///
 /// - language — scripting language, REPL, I/O primitives, filesystem
 /// - math — elementary, trig, special functions, activations
 /// - linalg — dense matrix construction, ops, decompositions, tensor3
 /// - stats — aggregates, sort, histograms, logical reductions
 /// - finance — compounding, NPV, IRR
+/// - robotics — rotations, quaternions, SE(3), FK/IK
 /// - sparse — sparse construction, solvers, stencils
 /// - dsp — FIR/IIR design, convolution, fixed-point, streaming
 /// - spectral — FFT, periodogram, STFT, CWT, streaming
@@ -1648,8 +1708,8 @@ pub static CATEGORIES: &[CategoryRow] = &[
         toolbox: "stats",
         subcategory: "Aggregates",
         names: &[
-            "min", "max", "sum", "prod", "cumsum", "mean", "median", "std", "var",
-            "trapz", "cumtrapz", "diff",
+            "min", "max", "sum", "prod", "cumsum", "mean", "median", "std", "var", "trapz",
+            "cumtrapz", "diff",
         ],
     },
     CategoryRow {
@@ -1672,6 +1732,50 @@ pub static CATEGORIES: &[CategoryRow] = &[
         toolbox: "finance",
         subcategory: "Growth and cash flow",
         names: &["cumprod", "npv", "irr"],
+    },
+    // ── robotics ─────────────────────────────────────────────────────────
+    CategoryRow {
+        toolbox: "robotics",
+        subcategory: "Angle wrapping",
+        names: &["wrapToPi", "wrapTo2Pi", "wrapTo180", "wrapTo360"],
+    },
+    CategoryRow {
+        toolbox: "robotics",
+        subcategory: "Rotations and quaternions",
+        names: &[
+            "rotx",
+            "roty",
+            "rotz",
+            "quaternion",
+            "quatnormalize",
+            "quatconj",
+            "quatmultiply",
+            "quatrotate",
+            "quat2rotm",
+            "rotm2quat",
+            "eul2quat",
+            "quat2eul",
+            "eul2rotm",
+            "rotm2eul",
+            "slerp",
+        ],
+    },
+    CategoryRow {
+        toolbox: "robotics",
+        subcategory: "Homogeneous transforms",
+        names: &[
+            "trvec2tform",
+            "tform2trvec",
+            "rotm2tform",
+            "tform2rotm",
+            "tformmul",
+            "tforminv",
+        ],
+    },
+    CategoryRow {
+        toolbox: "robotics",
+        subcategory: "Kinematics",
+        names: &["fkine_dh", "fkine_joints", "numjac", "ikine_dls"],
     },
     // ── sparse ───────────────────────────────────────────────────────────
     CategoryRow {
@@ -1948,7 +2052,9 @@ pub static CATEGORIES: &[CategoryRow] = &[
     CategoryRow {
         toolbox: "plot",
         subcategory: "Line & scatter",
-        names: &["plot", "stem", "errorbar", "bar", "scatter", "hline", "yline", "plotdb"],
+        names: &[
+            "plot", "stem", "errorbar", "bar", "scatter", "hline", "yline", "plotdb",
+        ],
     },
     CategoryRow {
         toolbox: "plot",
@@ -2040,8 +2146,9 @@ pub static CATEGORIES: &[CategoryRow] = &[
 /// `print_help_list` and the `rustlab docs` listing, and the order of
 /// toolboxes in `print_help_detail` when the topic matches a toolbox name.
 pub static TOOLBOXES: &[&str] = &[
-    "language", "math", "linalg", "stats", "finance", "sparse", "dsp", "spectral", "controls",
-    "estimation", "rf", "pde", "plot", "audio",
+    "language", "math", "linalg", "stats", "finance", "robotics", "sparse", "dsp", "spectral",
+    "controls", "estimation", "rf", "pde", "plot", "audio",
+
 ];
 
 /// Return the toolbox name that owns `entry_name`, or `"uncategorized"` if

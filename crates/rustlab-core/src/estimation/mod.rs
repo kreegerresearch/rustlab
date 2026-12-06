@@ -1,8 +1,7 @@
 //! State estimation: linear Kalman steps, and Madgwick / Mahony AHRS.
 //!
-//! Quaternion helpers live here as a small internal module so this crate
-//! does not depend on the separate 0.3.119 quaternion PR; that work can
-//! later absorb [`quat`] without changing the public filter APIs.
+//! Quaternion helpers in [`quat`] are a thin AHRS-facing facade over the
+//! shared scalar-first `[w x y z]` math in [`crate::robotics`] (0.3.119).
 //!
 //! Steady-state `lqe` / `kalman` design reuses the CARE/DARE path in
 //! `rustlab-script` (same place as `lqr` / `dlqr`).

@@ -17,6 +17,18 @@ should re-validate against those entries when upgrading.
 - **`madgwick` / `mahony`**: Madgwick (2011) and Mahony (2008) AHRS step functions; gyro in rad/s; quaternion `[w; x; y; z]`; optional magnetometer. Unlike MATLAB `imufilter` / `ahrsfilter` (error-state KFs with bias / disturbance estimation), these are the published complementary / gradient-descent updates with explicit gains.
 - Examples under `examples/estimation/` and notebook `examples/notebooks/imu_tilt_estimation.md` (Madgwick / Mahony / EKF tilt comparison on synthetic IMU data).
 
+## 0.3.119
+
+### Added
+- **Robotics toolbox (MATLAB-compatible rotations / SE(3) / FK / IK).** New builtins:
+  - Angle wraps: `wrapToPi` / `wrapTo2Pi` / `wrapTo180` / `wrapTo360` (Mapping Toolbox endpoint rules).
+  - Elementary rotations: `rotx` / `roty` / `rotz` (**degrees**, Phased Array Toolbox).
+  - Quaternions as scalar-first `1×4` rows `[w x y z]`: `quaternion`, `quatnormalize`, `quatconj`, `quatmultiply`, `quatrotate` (Aerospace **passive** frame rotation), `quat2rotm` / `rotm2quat`, `eul2quat` / `quat2eul` / `eul2rotm` / `rotm2eul` (default sequence `"ZYX"`; angles radians), `slerp`.
+  - Homogeneous transforms: `trvec2tform` / `tform2trvec`, `rotm2tform` / `tform2rotm`, `tformmul`, `tforminv`.
+  - Serial FK: `fkine_dh(dh, q)` (standard DH `[a α d θ]`, `RotZ·TransZ·TransX·RotX`) and `fkine_joints(axes, offsets, q)`; optional second output is intermediate frames as a `4×4×n` Tensor3.
+  - `numjac(f, x [, step])` central-difference Jacobian; `ikine_dls(fk, target, q0, …)` damped least-squares IK (`[q, converged, iters]`).
+- Pure-Rust core in `rustlab-core/src/robotics.rs`; script wrappers in `rustlab-script/src/eval/robotics.rs` (`numjac` / `ikine_dls` evaluator-dispatched like `pcg`). New `robotics` help toolbox. Examples: `examples/robotics/`, notebook `examples/notebooks/biped_leg_ik.md`.
+
 ## 0.3.118
 
 ### Added

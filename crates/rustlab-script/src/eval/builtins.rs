@@ -235,6 +235,37 @@ impl BuiltinRegistry {
         r.register("cumprod", builtin_cumprod);
         r.register("npv", builtin_npv);
         r.register_nargout("irr", builtin_irr_nargout);
+        // Robotics / rotations / SE(3) / FK / IK
+        r.register("wrapToPi", super::robotics::builtin_wrap_to_pi);
+        r.register("wrapTo2Pi", super::robotics::builtin_wrap_to_2pi);
+        r.register("wrapTo180", super::robotics::builtin_wrap_to_180);
+        r.register("wrapTo360", super::robotics::builtin_wrap_to_360);
+        r.register("rotx", super::robotics::builtin_rotx);
+        r.register("roty", super::robotics::builtin_roty);
+        r.register("rotz", super::robotics::builtin_rotz);
+        r.register("quaternion", super::robotics::builtin_quaternion);
+        r.register("quatnormalize", super::robotics::builtin_quatnormalize);
+        r.register("quatconj", super::robotics::builtin_quatconj);
+        r.register("quatmultiply", super::robotics::builtin_quatmultiply);
+        r.register("quatrotate", super::robotics::builtin_quatrotate);
+        r.register("quat2rotm", super::robotics::builtin_quat2rotm);
+        r.register("rotm2quat", super::robotics::builtin_rotm2quat);
+        r.register("eul2quat", super::robotics::builtin_eul2quat);
+        r.register("quat2eul", super::robotics::builtin_quat2eul);
+        r.register("eul2rotm", super::robotics::builtin_eul2rotm);
+        r.register("rotm2eul", super::robotics::builtin_rotm2eul);
+        r.register("slerp", super::robotics::builtin_slerp);
+        r.register("trvec2tform", super::robotics::builtin_trvec2tform);
+        r.register("tform2trvec", super::robotics::builtin_tform2trvec);
+        r.register("rotm2tform", super::robotics::builtin_rotm2tform);
+        r.register("tform2rotm", super::robotics::builtin_tform2rotm);
+        r.register("tformmul", super::robotics::builtin_tformmul);
+        r.register("tforminv", super::robotics::builtin_tforminv);
+        r.register_nargout("fkine_dh", super::robotics::builtin_fkine_dh);
+        r.register_nargout("fkine_joints", super::robotics::builtin_fkine_joints);
+        // Evaluator intercepts these (lambda args); stubs keep the names registered.
+        r.register("numjac", super::robotics::builtin_numjac_unreachable);
+        r.register_nargout("ikine_dls", super::robotics::builtin_ikine_dls_unreachable);
         r.register("argmin", builtin_argmin);
         r.register("argmax", builtin_argmax);
         r.register_nargout("sort", builtin_sort_nargout);
@@ -7347,9 +7378,7 @@ fn builtin_errorbar(args: Vec<Value>) -> Result<Value, ScriptError> {
     };
 
     if y.is_empty() {
-        return Err(ScriptError::type_err(
-            "errorbar: empty data".to_string(),
-        ));
+        return Err(ScriptError::type_err("errorbar: empty data".to_string()));
     }
 
     push_xy_errorbar(x, y, neg, pos, &label, &title, opts.color, style);

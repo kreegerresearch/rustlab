@@ -353,7 +353,7 @@ mod tests {
         let half = angle / 2.0;
         let q_true = Quat::new(half.cos(), half.sin(), 0.0, 0.0);
         // Gravity in Earth is +z; in body: q* ⊗ g ⊗ q
-        let g_body = q_true.rotate_earth_to_body([0.0, 0.0, 1.0]);
+        let g_body = q_true.rotate_earth_to_body([0.0, 0.0, 1.0]).unwrap();
         let mut q = Quat::IDENTITY;
         for _ in 0..500 {
             q = madgwick_update(q, [0.0, 0.0, 0.0], g_body, None, 0.2, 0.01).unwrap();
