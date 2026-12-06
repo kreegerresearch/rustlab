@@ -813,10 +813,12 @@ yaxis{ax}: {{ domain: [{y0:.4}, {y1:.4}], anchor: "{x_id}", automargin: true, ti
                         ""
                     };
                     // MATLAB `'-o'` / `'b-o'`: line and markers together.
+                    // Size 8 reads clearly next to a stroke-2 line (Scatter tips
+                    // stay at 6 — they are the only ink on that series).
                     let (mode, marker_attr) = if series.markers {
                         (
                             "lines+markers",
-                            format!(r#", marker: {{ color: "{color_str}", size: 6 }}"#),
+                            format!(r#", marker: {{ color: "{color_str}", size: 8 }}"#),
                         )
                     } else {
                         ("lines", String::new())
