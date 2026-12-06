@@ -3,6 +3,7 @@ pub mod builtins;
 pub(crate) mod c2d;
 pub mod decomposition;
 pub(crate) mod elementwise;
+pub(crate) mod estimation;
 pub mod fast_hash;
 pub(crate) mod fdtd;
 mod fec;
@@ -20,6 +21,7 @@ pub mod profile;
 pub(crate) mod real_index;
 pub(crate) mod real_ops;
 pub mod rng;
+pub(crate) mod robotics;
 pub mod shared;
 pub mod sparam_analysis;
 pub mod sparam_conv;
@@ -3812,8 +3814,8 @@ impl Evaluator {
             vals
         };
 
-        // `pcg` and the optim / ODE solvers take function handles, so they
-        // run on the evaluator (same nargout path as MultiAssign).
+        // `pcg` / optim / ODE / EKF / `numjac` / `ikine_dls` take function
+        // handles, so they run on the evaluator (same nargout path as MultiAssign).
         if name == "pcg" {
             let in_bytes: u64 = vals.iter().map(Self::value_bytes).sum();
             let tracking = self.profiler.enter("pcg");
@@ -3848,6 +3850,46 @@ impl Evaluator {
             if tracking {
                 let out = result.as_ref().map_or(0, Self::value_bytes);
                 self.profiler.exit(name, in_bytes, out);
+            }
+            return result;
+        }
+        if name == "ekf_predict" {
+            let in_bytes: u64 = vals.iter().map(Self::value_bytes).sum();
+            let tracking = self.profiler.enter("ekf_predict");
+            let result = self.eval_ekf_predict(vals);
+            if tracking {
+                let out = result.as_ref().map_or(0, Self::value_bytes);
+                self.profiler.exit("ekf_predict", in_bytes, out);
+            }
+            return result;
+        }
+        if name == "ekf_update" {
+            let in_bytes: u64 = vals.iter().map(Self::value_bytes).sum();
+            let tracking = self.profiler.enter("ekf_update");
+            let result = self.eval_ekf_update(vals);
+            if tracking {
+                let out = result.as_ref().map_or(0, Self::value_bytes);
+                self.profiler.exit("ekf_update", in_bytes, out);
+            }
+            return result;
+        }
+        if name == "numjac" {
+            let in_bytes: u64 = vals.iter().map(Self::value_bytes).sum();
+            let tracking = self.profiler.enter("numjac");
+            let result = self.eval_numjac(vals);
+            if tracking {
+                let out = result.as_ref().map_or(0, Self::value_bytes);
+                self.profiler.exit("numjac", in_bytes, out);
+            }
+            return result;
+        }
+        if name == "ikine_dls" {
+            let in_bytes: u64 = vals.iter().map(Self::value_bytes).sum();
+            let tracking = self.profiler.enter("ikine_dls");
+            let result = self.eval_ikine_dls(vals, nargout);
+            if tracking {
+                let out = result.as_ref().map_or(0, Self::value_bytes);
+                self.profiler.exit("ikine_dls", in_bytes, out);
             }
             return result;
         }

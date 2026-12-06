@@ -86,8 +86,8 @@ Look up builtins from the shell: `rustlab docs <name>` (detail), `rustlab docs d
 | `odeset(...)` / `ode45(odefun, tspan, y0 [, opts])` / `ode23(...)` | Adaptive RK ODE solve; `@(t,y)` RHS; `[t,y]` with `y` as `nt×n`; optional `Events` → `te, ye, ie` |
 | `optimset` / `optimget` | Optimization option struct for `fminsearch` / `lsq*` |
 | `fminsearch(fun, x0 [, opts])` | Nelder–Mead derivative-free minimization; multi-output `fval`, `exitflag`, `output` |
-| `lsqnonlin(fun, x0 [, lb, ub [, opts]])` | Nonlinear least squares (Levenberg–Marquardt + bound projection) |
-| `lsqcurvefit(fun, x0, xdata, ydata [, lb, ub [, opts]])` | Fit `fun(p,xdata)` to `ydata` (same LM backend as `lsqnonlin`) |
+| `lsqnonlin(fun, x0 [, lb, ub [, opts]])` | Nonlinear least squares; default Algorithm `"trust-region-reflective"` (Coleman–Li), optional `"levenberg-marquardt"` |
+| `lsqcurvefit(fun, x0, xdata, ydata [, lb, ub [, opts]])` | Fit `fun(p,xdata)` to `ydata` (same backends as `lsqnonlin`) |
 | `lyap(A, Q)` | Solve Lyapunov equation A*X + X*A' + Q = 0 |
 | `gram(A, B, "c"/"o")` | Controllability or observability Gramian |
 | `care(A, B, Q, R)` | Continuous Algebraic Riccati Equation → P |
@@ -291,6 +291,30 @@ Examples: `examples/finance/*.rlab`, notebook `examples/notebooks/dcf.md`.
 
 ---
 
+## Robotics (rotations / SE(3) / FK / IK)
+
+Quaternions are scalar-first rows `[w x y z]` (MATLAB Robotics / Aerospace). Default Euler sequence is `"ZYX"` (radians). `rotx`/`roty`/`rotz` take **degrees**. `quatrotate` is Aerospace **passive** (frame); active point rotation uses `quat2rotm(q)*v`.
+
+| Function | Description |
+|---|---|
+| `wrapToPi` / `wrapTo2Pi` / `wrapTo180` / `wrapTo360` | Angle wrapping (Mapping Toolbox endpoint rules) |
+| `rotx` / `roty` / `rotz` | 3×3 elementary rotations (degrees) |
+| `quaternion` / `quatnormalize` / `quatconj` / `quatmultiply` | Build / unit-normalise / conjugate / Hamilton product |
+| `quatrotate(q, r)` | Passive frame rotation of row vectors |
+| `quat2rotm` / `rotm2quat` | Quaternion ↔ 3×3 premultiply rotation matrix |
+| `eul2quat` / `quat2eul` / `eul2rotm` / `rotm2eul` | Euler ↔ quat / rotm (default `"ZYX"`) |
+| `slerp(q1, q2, t)` | Spherical linear interpolation, `t ∈ [0,1]` |
+| `trvec2tform` / `tform2trvec` / `rotm2tform` / `tform2rotm` | Translation / rotation ↔ 4×4 SE(3) |
+| `tformmul` / `tforminv` | Compose / invert homogeneous transforms |
+| `fkine_dh(dh, q)` / `[T, Ti] = …` | Serial FK from DH table `n×4 [a α d θ]`; `Ti` is `4×4×n` |
+| `fkine_joints(axes, offsets, q)` | Serial FK from joint axes + offsets |
+| `numjac(f, x [, step])` | Central-difference Jacobian (`m×n`) |
+| `ikine_dls(fk, target, q0, …)` | Damped least-squares IK → `[q, converged, iters]` |
+
+Examples: `examples/robotics/*.rlab`, notebook `examples/notebooks/biped_leg_ik.md`.
+
+---
+
 ## Linear Algebra
 
 | Function | Description |
@@ -414,6 +438,21 @@ Examples: `examples/finance/*.rlab`, notebook `examples/notebooks/dcf.md`.
 | `lqr(A, B, Q, R[, N])` / `lqr(sys, Q, R[, N])` | Continuous LQR: `[K,S,P]`, u = −Kx |
 | `dlqr(A, B, Q, R[, N])` | Discrete LQR: `[K,S,P]`, solves DARE |
 | `rlocus(sys)` | Root locus plot in terminal |
+
+---
+
+## Estimation
+
+| Function | Description |
+|---|---|
+| `[L, P, E] = lqe(A, G, C, Q, R[, N])` | Continuous LQE (dual of `lqr` / CARE); Kalman gain `L` |
+| `[kest, L, P] = kalman(sys, Qn, Rn[, Nn])` | Steady-state Kalman design from continuous `ss`; `H` must be 0 |
+| `[x, P] = kf_predict(x, P, A, Q)` / `kf_predict(x, P, A, B, u, Q)` | Discrete linear Kalman predict |
+| `[x, P, K] = kf_update(x, P, y, C, R[, "joseph"])` | Discrete linear Kalman update |
+| `[x, P] = ekf_predict(x, P, f, F, Q)` / with `u` | EKF predict (`F = []` → numerical Jacobian) |
+| `[x, P, K] = ekf_update(x, P, y, h, H, R)` | EKF update (`H = []` → numerical Jacobian) |
+| `q = madgwick(q, gyro, accel[, mag], beta, dt)` | Madgwick AHRS step; gyro rad/s; `q = [w;x;y;z]` |
+| `[q, eInt] = mahony(q, gyro, accel[, mag], kp, ki, dt[, eInt])` | Mahony AHRS step with optional integral error |
 
 ---
 

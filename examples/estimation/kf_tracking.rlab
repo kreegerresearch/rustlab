@@ -1,0 +1,34 @@
+# Linear Kalman filter — track a constant with noisy measurements
+
+seed(1);
+x_true = 3.0;
+x = 0;
+P = 10;
+A = 1;
+Q = 1e-4;
+C = 1;
+R = 0.25;
+
+N = 80;
+xs = zeros(1, N);
+Ps = zeros(1, N);
+ys = zeros(1, N);
+for k = 1:N
+  y = x_true + sqrt(R) * randn();
+  [x, P] = kf_predict(x, P, A, Q);
+  [x, P, K] = kf_update(x, P, y, C, R);
+  xs(k) = x;
+  Ps(k) = P;
+  ys(k) = y;
+end
+
+t = 1:N;
+figure();
+plot(t, ys, "b.", t, xs, "r-", t, x_true * ones(1, N), "k--");
+title("KF tracking a constant");
+xlabel("step");
+ylabel("value");
+legend("meas", "estimate", "truth");
+savefig("kf_tracking.svg");
+print(xs(end))
+print(Ps(end))
