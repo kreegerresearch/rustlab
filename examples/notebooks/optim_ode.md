@@ -43,7 +43,7 @@ y_fit = servo(p, t);
 
 lb = [0; 0.01];
 ub = [1.0; 2.0];
-[pb, resnorm, ~, exitflag] = lsqcurvefit(servo, [0.8; 0.15], t, y, lb, ub, opts);
+[pb, resnorm, residual_b, exitflag] = lsqcurvefit(servo, [0.8; 0.15], t, y, lb, ub, opts);
 y_b = servo(pb, t);
 
 clf
