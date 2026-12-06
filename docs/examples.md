@@ -1446,3 +1446,20 @@ Finance toolbox walkthroughs (`cumprod`, `npv`, `irr`). Run any script with
 | `dcf_sensitivity.rlab` | EV heatmap over WACC × terminal growth (`meshgrid` + `heatmap`) |
 
 Companion notebook: `examples/notebooks/dcf.md`.
+
+---
+
+## `examples/estimation/`
+
+State estimation and IMU orientation filters (`lqe`, `kalman`, `kf_*`,
+`ekf_*`, `madgwick`, `mahony`). Run with
+`rustlab run examples/estimation/<name>.rlab`.
+
+| File | What it shows |
+|------|----------------|
+| `lqe_kalman.rlab` | Steady-state LQE gain vs analytic `1+√2`; `kalman(ss…)` matches `lqe` |
+| `kf_tracking.rlab` | Discrete linear KF tracking a constant-velocity target |
+| `ekf_tilt.rlab` | Two-state EKF pitch estimate from noisy accelerometer |
+| `imu_ahrs.rlab` | Madgwick / Mahony on synthetic static tilt (quaternion error) |
+
+Companion notebook: `examples/notebooks/imu_tilt_estimation.md`.

@@ -1,5 +1,6 @@
 pub mod dense_eig;
 pub mod error;
+pub mod estimation;
 pub mod factor;
 pub mod finance;
 pub mod fingerprint;

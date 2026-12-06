@@ -4156,6 +4156,94 @@ A = [1, Ts; 0, 1]; B = [0.5*Ts^2; Ts];
 Algorithm: absorb `N`, then symplectic eigendecomposition when `A` is
 invertible; value iteration otherwise. Shared with `dare`.
 
+### `[L, P, E] = lqe(A, G, C, Q, R[, N])`
+
+Continuous-time linear-quadratic estimator (MATLAB-compatible). Dual of
+`lqr` via the same CARE solver.
+
+- Plant: `ẋ = A x + … + G w`, `y = C x + v`
+- `Q = E[w w']` (`nw×nw`), `R = E[v v']` (`ny×ny`, positive definite)
+- `N = E[w v']` optional (`nw×ny`)
+- `L` — gain for `ẋ̂ = A x̂ + L (y − C x̂)`
+- `P` — steady-state error covariance (CARE solution)
+- `E` — `eig(A − L C)`
+
+```
+A = [0, 1; 1, 0]; G = [1; 1]; C = [1, 0];
+[L, P, E] = lqe(A, G, C, 1, 1)
+% analytic: L = (1+sqrt(2)) * [1; 1]
+```
+
+Equivalence: `[K, S] = lqr(A', C', G*Q*G', R[, G*N]); L = K'; P = S`.
+
+### `[kest, L, P] = kalman(sys, Qn, Rn[, Nn])`
+
+Steady-state Kalman filter design from a continuous `ss` plant
+(MATLAB Control System Toolbox). Build `sys = ss(A, [B G], C, [D H])`
+so the last `size(Qn,1)` inputs are process-noise channels.
+
+- Returns estimator `kest` with inputs `[u; y]` and outputs `[ŷ; x̂]`
+- `L`, `P` match `lqe(A, G, C, Qn, Rn[, Nn])`
+- Continuous-time only (rustlab `ss` does not store `Ts`)
+- Noise feedthrough `H` must be zero (MATLAB continuous-time restriction)
+
+```
+sys = ss(A, [B, G], C, zeros(1, 2));
+[kest, L, P] = kalman(sys, 1, 0.1)
+```
+
+### `[x, P] = kf_predict(x, P, A, Q)` / `kf_predict(x, P, A, B, u, Q)`
+
+Discrete-time linear Kalman **predict** step: `x⁻ = A x + B u`,
+`P⁻ = A P A' + Q`.
+
+### `[x, P, K] = kf_update(x, P, y, C, R[, "joseph"])`
+
+Discrete-time linear Kalman **update**: `K = P C'(C P C' + R)⁻¹`,
+`x⁺ = x + K(y − C x)`, `P⁺ = (I − K C) P` (or Joseph form).
+
+```
+[x, P] = kf_predict(x, P, A, Q);
+[x, P, K] = kf_update(x, P, y, C, R);
+```
+
+### `[x, P] = ekf_predict(x, P, f, F, Q)` / with `u`
+
+### `[x, P, K] = ekf_update(x, P, y, h, H, R)`
+
+Extended Kalman filter steps. `f` / `h` are lambdas or function handles;
+`F` / `H` are analytic Jacobians, or `[]` for central finite differences
+(`ε = 1e-6 · max(1, |xᵢ|)`).
+
+**Why not MATLAB `trackingEKF`?** Those System objects carry multi-object
+tracking, gating, and measurement models. For biped IMU scripts a
+function-based one-step API is enough and stays easy to read.
+
+```
+f = @(x) x + dt * sin(x);
+[x, P] = ekf_predict(x, P, f, [], Q);          % numerical F
+[x, P, K] = ekf_update(x, P, y, @(x) x^3, [], R);
+```
+
+### `q = madgwick(q, gyro, accel[, mag], beta, dt)`
+
+### `[q, eInt] = mahony(q, gyro, accel[, mag], kp, ki, dt[, eInt])`
+
+Madgwick (2011) and Mahony (2008) orientation filters. Gyro in **rad/s**;
+`q` is `[w; x; y; z]`. Accel / mag are direction vectors (normalised
+internally). Near-zero accel (or mag) skips that correction for the sample.
+
+**Versus MATLAB `imufilter` / `ahrsfilter`:** those are tunable error-state
+Kalman filters that also estimate gyro bias, linear acceleration, and
+(for `ahrsfilter`) magnetic disturbance. These builtins implement the
+published complementary / gradient-descent steps with explicit gains
+(`beta` or `kp`/`ki`) and no bias state unless you wrap them.
+
+```
+q = madgwick([1;0;0;0], gyro, accel, 0.1, 0.01);
+[q, eInt] = mahony(q, gyro, accel, 2.0, 0.01, 0.01, eInt);
+```
+
 ### `rlocus(G)`
 
 Root locus — plot closed-loop pole trajectories as loop gain K sweeps 0 → ∞.

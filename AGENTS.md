@@ -52,6 +52,7 @@ rustlab/
 │   ├── linalg/             # eig, matrix_ops, tensor3, rank, roots, linear_algebra, ind2sub (7)
 │   ├── stats/              # stats aggregates, all/any (2)
 │   ├── finance/            # compound growth/CAGR, loan amortization, NPV/IRR, DCF, sensitivity (5)
+│   ├── estimation/         # LQE/kalman, KF/EKF steps, Madgwick/Mahony AHRS (4)
 │   ├── sparse/             # sparse solve, complex sparse LU, eigs, sparse vec/mat (4)
 │   ├── dsp/                # FIR/IIR, Kaiser, firpm, upfirdn, fixed-point (6)
 │   ├── spectral/           # fft, pwelch, spectrogram, cwt (4)
@@ -251,7 +252,7 @@ Any commit that adds or changes a builtin function, scripting construct, or CLI 
 
 1. **`docs/functions.md`** — add or update the function's section with its full signature, description, and at least one usage example.
 2. **REPL `HelpEntry`** — add a `HelpEntry { name, brief, detail }` record in `crates/rustlab-cli/src/commands/repl.rs`.
-3. **Toolbox assignment** — add the function name to exactly one `CategoryRow` in `CATEGORIES` (same file). The 13 toolboxes are `language`, `math`, `linalg`, `stats`, `finance`, `sparse`, `dsp`, `spectral`, `controls`, `rf`, `pde`, `plot`, `audio` (see `TOOLBOXES` for display order). Pick the existing subcategory that fits, or add a new `CategoryRow` with a new subcategory string. The `help_coverage_tests` unit tests fail the build if a `HELP` entry has no toolbox or appears in more than one.
+3. **Toolbox assignment** — add the function name to exactly one `CategoryRow` in `CATEGORIES` (same file). The 14 toolboxes are `language`, `math`, `linalg`, `stats`, `finance`, `sparse`, `dsp`, `spectral`, `controls`, `estimation`, `rf`, `pde`, `plot`, `audio` (see `TOOLBOXES` for display order). Pick the existing subcategory that fits, or add a new `CategoryRow` with a new subcategory string. The `help_coverage_tests` unit tests fail the build if a `HELP` entry has no toolbox or appears in more than one.
 
 A feature is not done until a user can type `help foo` in the REPL and get a useful answer. Do not treat documentation as optional cleanup.
 
@@ -1465,6 +1466,14 @@ primary     = NUMBER | STRING | IDENT
 | `gram` | `gram(A, B, "c")` / `gram(A, C, "o")` | Controllability or observability Gramian via lyap |
 | `lqr` | `[K,S,P] = lqr(A,B,Q,R[,N])` / `lqr(sys,Q,R[,N])` | Continuous LQR; u = −Kx; S solves CARE; P = eig(A−BK). Hamiltonian stable subspace |
 | `dlqr` | `[K,S,P] = dlqr(A,B,Q,R[,N])` | Discrete LQR; S solves DARE (symplectic when A invertible, else value iteration) |
+| `lqe` | `[L,P,E] = lqe(A,G,C,Q,R[,N])` | Continuous LQE (dual of `lqr`); `ẋ̂ = A x̂ + L(y − C x̂)`; reuses CARE |
+| `kalman` | `[kest,L,P] = kalman(sys,Qn,Rn[,Nn])` | Steady-state Kalman design from continuous `ss` (`[B G]` / `[D H]`); continuous only; `H` must be 0 |
+| `kf_predict` | `[x,P] = kf_predict(x,P,A,Q)` / `kf_predict(x,P,A,B,u,Q)` | Discrete linear Kalman predict |
+| `kf_update` | `[x,P,K] = kf_update(x,P,y,C,R[,"joseph"])` | Discrete linear Kalman update |
+| `ekf_predict` | `[x,P] = ekf_predict(x,P,f,F,Q)` / with `u` | EKF predict; `F = []` → numerical Jacobian |
+| `ekf_update` | `[x,P,K] = ekf_update(x,P,y,h,H,R)` | EKF update; `H = []` → numerical Jacobian |
+| `madgwick` | `q = madgwick(q,gyro,accel[,mag],beta,dt)` | Madgwick AHRS step; gyro rad/s; `q = [w;x;y;z]` |
+| `mahony` | `[q,eInt] = mahony(q,gyro,accel[,mag],kp,ki,dt[,eInt])` | Mahony AHRS step with optional integral error |
 | `care` | `care(A, B, Q, R)` | Continuous Algebraic Riccati Equation → P |
 | `c2d` | `sysd = c2d(sys, Ts [, method])` / `[Ad,Bd,Cd,Dd] = c2d(A,B,C,D,Ts [, method])` / `[numd,dend] = c2d(num,den,Ts [, method])` | Continuous→discrete. Methods: `"zoh"` (default, augmented `expm`), `"foh"`, `"tustin"` (optional prewarp rad/s), `"matched"` (SISO). `tf`/`ss` do not store `Ts`. |
 | `d2c` | `sysc = d2c(sys, Ts [, method])` / `[A,B,C,D] = d2c(Ad,Bd,Cd,Dd,Ts [, method])` / `[num,den] = d2c(numd,dend,Ts [, method])` | Discrete→continuous. Methods: `"zoh"` (default, matrix `logm`; errors on zero/negative-real eigenvalues), `"tustin"` (optional prewarp). `Ts` always required. |
@@ -1655,7 +1664,7 @@ Window names: `"hann"`, `"hamming"`, `"blackman"`, `"rectangular"`, `"kaiser"`
    ```
 2. Register: `r.register("foo", builtin_foo);` in `with_defaults()`
 3. No grammar changes needed
-4. Add a `HelpEntry` in `crates/rustlab-cli/src/commands/repl.rs` and add the name to the appropriate `CategoryRow` in `CATEGORIES` (pick one of the 13 toolboxes: `language`, `math`, `linalg`, `stats`, `finance`, `sparse`, `dsp`, `spectral`, `controls`, `rf`, `pde`, `plot`, `audio`) — required, not optional (see Workflow Rule 3). The `help_coverage_tests` unit tests fail if you skip this.
+4. Add a `HelpEntry` in `crates/rustlab-cli/src/commands/repl.rs` and add the name to the appropriate `CategoryRow` in `CATEGORIES` (pick one of the 14 toolboxes: `language`, `math`, `linalg`, `stats`, `finance`, `sparse`, `dsp`, `spectral`, `controls`, `estimation`, `rf`, `pde`, `plot`, `audio`) — required, not optional (see Workflow Rule 3). The `help_coverage_tests` unit tests fail if you skip this.
 5. Add the function to `docs/functions.md` with its signature, description, and an example (see Workflow Rule 5)
 6. Write at least one unit test in `crates/rustlab-script/src/tests.rs` (see Workflow Rule 2)
 

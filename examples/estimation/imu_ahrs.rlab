@@ -1,0 +1,34 @@
+# Madgwick vs Mahony — recover a static 25° pitch from noisy IMU samples
+
+seed(2);
+th = 25 * pi / 180;
+# Earth gravity +z; body reading for pitch about y
+g_body = [-sin(th); 0; cos(th)];
+qh = [cos(th / 2); 0; sin(th / 2); 0];
+
+dt = 0.01;
+N = 500;
+q_mad = [1; 0; 0; 0];
+q_mah = [1; 0; 0; 0];
+eInt = [0; 0; 0];
+err_mad = zeros(1, N);
+err_mah = zeros(1, N);
+
+for k = 1:N
+  gyro = 0.02 * randn(3, 1);          # rad/s noise
+  accel = g_body + 0.05 * randn(3, 1);
+  q_mad = madgwick(q_mad, gyro, accel, 0.15, dt);
+  [q_mah, eInt] = mahony(q_mah, gyro, accel, 2.0, 0.05, dt, eInt);
+  err_mad(k) = min(norm(q_mad - qh), norm(q_mad + qh));
+  err_mah(k) = min(norm(q_mah - qh), norm(q_mah + qh));
+end
+
+t = (0:N - 1) * dt;
+figure();
+plot(t, err_mad, "b-", t, err_mah, "r-");
+title("Quaternion error to true pitch");
+xlabel("time (s)");
+ylabel("||q - q_true||");
+savefig("imu_ahrs.svg");
+print(err_mad(end))
+print(err_mah(end))
