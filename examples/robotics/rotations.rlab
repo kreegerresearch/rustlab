@@ -1,0 +1,45 @@
+# MATLAB-compatible rotations, quaternions, and SE(3) helpers.
+# Quaternions are scalar-first rows [w x y z] (Robotics / Aerospace).
+
+R = rotx(30);
+if abs(det(R) - 1) > 1e-12
+    error("rotx(30) det != 1");
+end
+if norm(R * R' - eye(3), "fro") > 1e-12
+    error("rotx(30) is not orthogonal");
+end
+
+q = eul2quat([0, pi/2, 0]);          # default ZYX → [z y x]
+Rm = quat2rotm(q);
+if norm(Rm - eul2rotm([0, pi/2, 0]), "fro") > 1e-12
+    error("eul2quat / quat2rotm disagree with eul2rotm");
+end
+if norm(quat2eul(rotm2quat(Rm)) - [0, pi/2, 0]) > 1e-12
+    error("Euler / quat / rotm round-trip failed");
+end
+
+# Aerospace quatrotate is passive (frame): equals R' * v.
+v = [1, 1, 1];
+n = quatrotate([1 0 1 0], v);
+if norm(n - [-1, 1, 1]) > 1e-12
+    error("quatrotate MATLAB example failed");
+end
+
+T = rotm2tform(rotz(45));
+T(1, 4) = 0.1; T(2, 4) = -0.2; T(3, 4) = 0.3;
+if norm(tformmul(T, tforminv(T)) - eye(4), "fro") > 1e-12
+    error("tformmul / tforminv identity failed");
+end
+if norm(tform2trvec(T) - [0.1, -0.2, 0.3]) > 1e-12
+    error("tform2trvec failed");
+end
+
+a = wrapToPi([-2*pi, pi, pi + 0.5]);
+if abs(a(1)) > 1e-14
+    error("wrapToPi(-2*pi) should be 0");
+end
+if abs(a(2) - pi) > 1e-14
+    error("wrapToPi(pi) should stay pi");
+end
+
+disp("rotations.rlab: all checks passed")

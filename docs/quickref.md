@@ -286,6 +286,30 @@ Examples: `examples/finance/*.rlab`, notebook `examples/notebooks/dcf.md`.
 
 ---
 
+## Robotics (rotations / SE(3) / FK / IK)
+
+Quaternions are scalar-first rows `[w x y z]` (MATLAB Robotics / Aerospace). Default Euler sequence is `"ZYX"` (radians). `rotx`/`roty`/`rotz` take **degrees**. `quatrotate` is Aerospace **passive** (frame); active point rotation uses `quat2rotm(q)*v`.
+
+| Function | Description |
+|---|---|
+| `wrapToPi` / `wrapTo2Pi` / `wrapTo180` / `wrapTo360` | Angle wrapping (Mapping Toolbox endpoint rules) |
+| `rotx` / `roty` / `rotz` | 3×3 elementary rotations (degrees) |
+| `quaternion` / `quatnormalize` / `quatconj` / `quatmultiply` | Build / unit-normalise / conjugate / Hamilton product |
+| `quatrotate(q, r)` | Passive frame rotation of row vectors |
+| `quat2rotm` / `rotm2quat` | Quaternion ↔ 3×3 premultiply rotation matrix |
+| `eul2quat` / `quat2eul` / `eul2rotm` / `rotm2eul` | Euler ↔ quat / rotm (default `"ZYX"`) |
+| `slerp(q1, q2, t)` | Spherical linear interpolation, `t ∈ [0,1]` |
+| `trvec2tform` / `tform2trvec` / `rotm2tform` / `tform2rotm` | Translation / rotation ↔ 4×4 SE(3) |
+| `tformmul` / `tforminv` | Compose / invert homogeneous transforms |
+| `fkine_dh(dh, q)` / `[T, Ti] = …` | Serial FK from DH table `n×4 [a α d θ]`; `Ti` is `4×4×n` |
+| `fkine_joints(axes, offsets, q)` | Serial FK from joint axes + offsets |
+| `numjac(f, x [, step])` | Central-difference Jacobian (`m×n`) |
+| `ikine_dls(fk, target, q0, …)` | Damped least-squares IK → `[q, converged, iters]` |
+
+Examples: `examples/robotics/*.rlab`, notebook `examples/notebooks/biped_leg_ik.md`.
+
+---
+
 ## Linear Algebra
 
 | Function | Description |

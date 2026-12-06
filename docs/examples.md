@@ -1446,3 +1446,15 @@ Finance toolbox walkthroughs (`cumprod`, `npv`, `irr`). Run any script with
 | `dcf_sensitivity.rlab` | EV heatmap over WACC × terminal growth (`meshgrid` + `heatmap`) |
 
 Companion notebook: `examples/notebooks/dcf.md`.
+
+## `examples/robotics/`
+
+MATLAB-compatible rotations, quaternions, SE(3), and serial-chain FK/IK.
+Run with `rustlab run examples/robotics/<name>.rlab`.
+
+| File | What it shows |
+|------|----------------|
+| `rotations.rlab` | `rotx` / quat / Euler round-trips, Aerospace `quatrotate`, SE(3) inverse identity, `wrapToPi` endpoints |
+| `two_link_ik.rlab` | Planar 2-link DH FK, `ikine_dls` to a target, reachability arc plot |
+
+Companion notebook: `examples/notebooks/biped_leg_ik.md`.

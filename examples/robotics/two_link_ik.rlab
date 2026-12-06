@@ -1,0 +1,47 @@
+# Planar 2-link arm: DH forward kinematics + damped least-squares IK.
+
+dh = [1.0, 0, 0, 0;
+      0.8, 0, 0, 0];
+
+T0 = fkine_dh(dh, [0; 0]);
+p0 = tform2trvec(T0);
+if abs(p0(1) - 1.8) > 1e-12
+    error("fkine_dh stretched pose failed");
+end
+
+target = [1.2; 0.9; 0];
+fk = @(q) fkine_dh(dh, q);
+[q, ok, it] = ikine_dls(fk, target, [0.3; 0.4], 0.05, 1e-9, 80);
+if !ok
+    error("ikine_dls did not converge");
+end
+p = tform2trvec(fkine_dh(dh, q));
+if norm(p(:) - target) > 1e-6
+    error("IK solution missed the target");
+end
+
+# Workspace samples for a quick plot (vectorized over θ1).
+ths = linspace(0, pi, 40);
+xs = zeros(1, length(ths));
+ys = zeros(1, length(ths));
+for k = 1:length(ths)
+    pk = tform2trvec(fkine_dh(dh, [ths(k); 0.4]));
+    xs(k) = pk(1);
+    ys(k) = pk(2);
+end
+
+clf
+hold on
+plot(xs, ys, "b-")
+plot(target(1), target(2), "ro")
+plot(p(1), p(2), "g+")
+hold off
+axis("equal")
+title("2-link reach")
+xlabel("x")
+ylabel("y")
+grid on
+legend("q2=0.4 arc", "target", "IK solution")
+savefig("two_link_ik.svg")
+
+disp(sprintf("IK converged in %g iters, q = [%.4f; %.4f]", it, q(1), q(2)))

@@ -18,6 +18,7 @@ pub mod profile;
 pub(crate) mod real_index;
 pub(crate) mod real_ops;
 pub mod rng;
+pub(crate) mod robotics;
 pub mod shared;
 pub mod sparam_analysis;
 pub mod sparam_conv;
@@ -3781,7 +3782,8 @@ impl Evaluator {
             vals
         };
 
-        // `pcg` takes function handles, so it runs on the evaluator.
+        // `pcg` / `numjac` / `ikine_dls` take function handles, so they run
+        // on the evaluator rather than the stateless builtin registry.
         if name == "pcg" {
             let in_bytes: u64 = vals.iter().map(Self::value_bytes).sum();
             let tracking = self.profiler.enter("pcg");
@@ -3789,6 +3791,26 @@ impl Evaluator {
             if tracking {
                 let out = result.as_ref().map_or(0, Self::value_bytes);
                 self.profiler.exit("pcg", in_bytes, out);
+            }
+            return result;
+        }
+        if name == "numjac" {
+            let in_bytes: u64 = vals.iter().map(Self::value_bytes).sum();
+            let tracking = self.profiler.enter("numjac");
+            let result = self.eval_numjac(vals);
+            if tracking {
+                let out = result.as_ref().map_or(0, Self::value_bytes);
+                self.profiler.exit("numjac", in_bytes, out);
+            }
+            return result;
+        }
+        if name == "ikine_dls" {
+            let in_bytes: u64 = vals.iter().map(Self::value_bytes).sum();
+            let tracking = self.profiler.enter("ikine_dls");
+            let result = self.eval_ikine_dls(vals, nargout);
+            if tracking {
+                let out = result.as_ref().map_or(0, Self::value_bytes);
+                self.profiler.exit("ikine_dls", in_bytes, out);
             }
             return result;
         }
