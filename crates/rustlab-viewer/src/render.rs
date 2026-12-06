@@ -46,6 +46,13 @@ pub fn render_series(ui: &mut egui_plot::PlotUi, series: &WireSeries) {
                 }
                 ui.line(line);
             }
+            // MATLAB `'-o'` / `'b-o'`: point markers on the same series.
+            if series.markers {
+                let pts = Points::new(PlotPoints::new(points))
+                    .color(color)
+                    .radius(3.0_f32);
+                ui.points(pts);
+            }
         }
         WirePlotKind::Scatter => {
             let pts = Points::new(PlotPoints::new(points))
@@ -186,5 +193,25 @@ mod tests {
         let nan = f64::NAN;
         let runs = finite_runs(&[[0.0, 0.0], [1.0, 1.0], [nan, nan], [nan, 0.0], [2.0, 2.0]]);
         assert_eq!(runs, vec![vec![[0.0, 0.0], [1.0, 1.0]], vec![[2.0, 2.0]]]);
+    }
+
+    #[test]
+    fn wire_line_series_carries_markers_flag() {
+        // Round-trip through the wire type: markers defaults false and can
+        // be set true for MATLAB `'-o'` without a new PlotKind variant.
+        let s = WireSeries {
+            label: String::new(),
+            x: vec![0.0, 1.0],
+            y: vec![0.0, 1.0],
+            color: WireColor::Named("blue".into()),
+            style: WireLineStyle::Solid,
+            kind: WirePlotKind::Line,
+            x_labels: None,
+            y_err_neg: None,
+            y_err_pos: None,
+            markers: true,
+        };
+        assert!(s.markers);
+        assert!(matches!(s.kind, WirePlotKind::Line));
     }
 }

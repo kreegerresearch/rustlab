@@ -133,6 +133,11 @@ pub struct WireSeries {
     /// Upper vertical error lengths (`y + pos`).
     #[serde(default)]
     pub y_err_pos: Option<Vec<f64>>,
+    /// When `kind` is [`WirePlotKind::Line`], also draw point markers
+    /// (MATLAB `'-o'`). Default false for wire compatibility with older
+    /// viewers. Ignored for kinds that already draw marks.
+    #[serde(default)]
+    pub markers: bool,
 }
 
 /// Color on the wire.
@@ -386,6 +391,7 @@ mod tests {
                 x_labels: None,
                 y_err_neg: None,
                 y_err_pos: None,
+                markers: false,
             }],
         };
         let mut buf = Vec::new();
@@ -444,6 +450,7 @@ mod tests {
                 x_labels: Some(vec!["Jan".into(), "Feb".into(), "Mar".into()]),
                 y_err_neg: None,
                 y_err_pos: None,
+                markers: false,
             }],
         };
         let mut buf = Vec::new();
@@ -477,6 +484,7 @@ mod tests {
                 x_labels: None,
                 y_err_neg: None,
                 y_err_pos: None,
+                markers: false,
             }],
         };
         let mut buf = Vec::new();
@@ -727,6 +735,7 @@ mod tests {
                 x_labels: None,
                 y_err_neg: None,
                 y_err_pos: None,
+                markers: false,
             }],
         };
         let mut buf = Vec::new();
@@ -810,6 +819,7 @@ mod tests {
                 x_labels: None,
                 y_err_neg: None,
                 y_err_pos: None,
+                markers: false,
             }],
         };
         let mut buf = Vec::new();

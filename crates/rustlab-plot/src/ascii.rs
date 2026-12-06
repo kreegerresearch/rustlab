@@ -413,6 +413,16 @@ pub(crate) fn draw_subplots(
                             }
                             datasets.push(d);
                         }
+                        // MATLAB `'-o'`: overlay point marks on the line.
+                        if s.markers {
+                            datasets.push(
+                                Dataset::default()
+                                    .marker(symbols::Marker::Dot)
+                                    .graph_type(GraphType::Scatter)
+                                    .style(Style::default().fg(rcolor))
+                                    .data(&series_points[i]),
+                            );
+                        }
                     }
                     PlotKind::ErrorBar => {
                         datasets.push(
@@ -924,6 +934,7 @@ fn push_line_series(
             kind: PlotKind::Line,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         });
     });
 }
@@ -957,6 +968,7 @@ fn push_stem_series(
             kind: PlotKind::Stem,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         });
     });
 }
@@ -1010,6 +1022,7 @@ pub fn push_xy_lines(
                 kind: kind.clone(),
                 y_err_neg: None,
                 y_err_pos: None,
+                markers: false,
             });
         }
     });
@@ -1050,6 +1063,7 @@ pub fn push_xy_bar(x: Vec<f64>, y: Vec<f64>, label: &str, title: &str, color: Op
             kind: PlotKind::Bar,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         });
     });
 }
@@ -1084,6 +1098,7 @@ pub fn push_xy_scatter(
             kind: PlotKind::Scatter,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         });
     });
 }
@@ -1121,6 +1136,7 @@ pub fn push_xy_errorbar(
             kind: PlotKind::ErrorBar,
             y_err_neg: Some(neg),
             y_err_pos: Some(pos),
+            markers: false,
         });
     });
 }
@@ -1173,6 +1189,7 @@ pub fn plot_complex(data: &CVector, title: &str) -> Result<(), PlotError> {
             kind: PlotKind::Line,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         });
         sp.series.push(crate::figure::Series {
             label: "real".to_string(),
@@ -1183,6 +1200,7 @@ pub fn plot_complex(data: &CVector, title: &str) -> Result<(), PlotError> {
             kind: PlotKind::Line,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         });
     });
     render_figure_terminal()
@@ -1237,6 +1255,7 @@ pub fn plot_db(freqs: &RVector, h: &CVector, title: &str) -> Result<(), PlotErro
             kind: PlotKind::Line,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         });
     });
     render_figure_terminal()
@@ -1289,6 +1308,7 @@ pub fn plot_histogram(data: &RVector, n_bins: usize, title: &str) -> Result<(), 
             kind: PlotKind::Line,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         });
     });
     render_figure_terminal()
@@ -1557,6 +1577,7 @@ mod tests {
                 kind: PlotKind::Line,
                 y_err_neg: None,
                 y_err_pos: None,
+                markers: false,
             });
         });
         assert_eq!(figure_title(), "dB Response");

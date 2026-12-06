@@ -232,6 +232,9 @@ impl BuiltinRegistry {
         r.register("sum", builtin_sum);
         r.register("prod", builtin_prod);
         r.register("cumsum", builtin_cumsum);
+        r.register("cumprod", builtin_cumprod);
+        r.register("npv", builtin_npv);
+        r.register_nargout("irr", builtin_irr_nargout);
         r.register("argmin", builtin_argmin);
         r.register("argmax", builtin_argmax);
         r.register_nargout("sort", builtin_sort_nargout);
@@ -3771,6 +3774,393 @@ fn builtin_cumsum(args: Vec<Value>) -> Result<Value, ScriptError> {
     }
 }
 
+/// Parse optional `dim` (1 or 2) and optional `"forward"` / `"reverse"` for
+/// `cumprod`. Arguments after the array may appear in either order.
+fn parse_cumprod_opts(args: &[Value]) -> Result<(Option<usize>, bool), ScriptError> {
+    let mut dim_arg: Option<usize> = None;
+    let mut reverse = false;
+    for (i, a) in args.iter().enumerate().skip(1) {
+        match a {
+            Value::Str(s) => {
+                let sl = s.as_str();
+                if sl.eq_ignore_ascii_case("reverse") {
+                    reverse = true;
+                } else if sl.eq_ignore_ascii_case("forward") {
+                    reverse = false;
+                } else {
+                    return Err(ScriptError::type_err(format!(
+                        "cumprod: unknown option '{s}' (expected \"forward\" or \"reverse\")"
+                    )));
+                }
+            }
+            _ => {
+                let d = a.to_scalar().map_err(|e| {
+                    ScriptError::type_err(format!("cumprod: dim (arg {}): {e}", i + 1))
+                })? as i64;
+                if d != 1 && d != 2 {
+                    return Err(ScriptError::type_err(format!(
+                        "cumprod: dim must be 1 or 2, got {d}"
+                    )));
+                }
+                if dim_arg.is_some() {
+                    return Err(ScriptError::type_err(
+                        "cumprod: dim specified more than once".into(),
+                    ));
+                }
+                dim_arg = Some(d as usize);
+            }
+        }
+    }
+    Ok((dim_arg, reverse))
+}
+
+/// `cumprod` of a real-stored vector or matrix, kept real.
+fn cumprod_real_stored(v: &Value, dim_arg: Option<usize>, reverse: bool) -> Option<Value> {
+    fn running(it: impl Iterator<Item = f64>) -> Vec<f64> {
+        let mut acc = 1.0_f64;
+        it.map(|x| {
+            acc *= x;
+            acc
+        })
+        .collect()
+    }
+    fn running_rev(data: &[f64]) -> Vec<f64> {
+        let mut out = vec![0.0; data.len()];
+        let mut acc = 1.0_f64;
+        for i in (0..data.len()).rev() {
+            acc *= data[i];
+            out[i] = acc;
+        }
+        out
+    }
+    match v {
+        Value::Vector(a) if dim_arg != Some(1) => {
+            let r = Shared::as_real(a)?;
+            let data = if reverse {
+                running_rev(r.as_slice().unwrap_or(&r.to_vec()))
+            } else {
+                running(r.iter().copied())
+            };
+            Some(Value::real_vector(Array1::from_vec(data)))
+        }
+        Value::Matrix(m) => {
+            let r = Shared::as_real(m)?;
+            let (nrows, ncols) = r.dim();
+            if nrows == 0 || ncols == 0 {
+                return None;
+            }
+            if nrows == 1 || ncols == 1 {
+                if dim_arg.is_some_and(|d| reduction_along_singleton(nrows, ncols, d)) {
+                    return None;
+                }
+                let flat: Vec<f64> = r.iter().copied().collect();
+                let data = if reverse {
+                    running_rev(&flat)
+                } else {
+                    running(flat.into_iter())
+                };
+                return Some(Value::real_matrix(
+                    Array2::from_shape_vec((nrows, ncols), data).expect("same shape"),
+                ));
+            }
+            let mut out = Array2::<f64>::zeros((nrows, ncols));
+            match dim_arg.unwrap_or(1) {
+                1 if reverse => {
+                    let mut acc = vec![1.0_f64; ncols];
+                    for i in (0..nrows).rev() {
+                        for j in 0..ncols {
+                            acc[j] *= r[[i, j]];
+                            out[[i, j]] = acc[j];
+                        }
+                    }
+                }
+                1 => {
+                    let mut acc = vec![1.0_f64; ncols];
+                    for i in 0..nrows {
+                        for j in 0..ncols {
+                            acc[j] *= r[[i, j]];
+                            out[[i, j]] = acc[j];
+                        }
+                    }
+                }
+                2 if reverse => {
+                    for i in 0..nrows {
+                        let mut acc = 1.0_f64;
+                        for j in (0..ncols).rev() {
+                            acc *= r[[i, j]];
+                            out[[i, j]] = acc;
+                        }
+                    }
+                }
+                2 => {
+                    for i in 0..nrows {
+                        let mut acc = 1.0_f64;
+                        for j in 0..ncols {
+                            acc *= r[[i, j]];
+                            out[[i, j]] = acc;
+                        }
+                    }
+                }
+                _ => return None,
+            }
+            Some(Value::real_matrix(out))
+        }
+        _ => None,
+    }
+}
+
+/// cumprod(v) — running product; same shape / dim rules as `cumsum`.
+/// cumprod(..., "reverse") — accumulate from end to start (MATLAB).
+fn builtin_cumprod(args: Vec<Value>) -> Result<Value, ScriptError> {
+    check_args_range("cumprod", &args, 1, 3)?;
+    let (dim_arg, reverse) = parse_cumprod_opts(&args)?;
+    if let Some(v) = cumprod_real_stored(&args[0], dim_arg, reverse) {
+        return Ok(v);
+    }
+    match &args[0] {
+        Value::Vector(v) => match dim_arg {
+            Some(1) => Ok(args[0].clone()),
+            _ => {
+                if reverse {
+                    let mut out = (**v).clone();
+                    let mut acc = Complex::new(1.0, 0.0);
+                    for i in (0..out.len()).rev() {
+                        acc *= v[i];
+                        out[i] = acc;
+                    }
+                    Ok(Value::Vector(out.into()))
+                } else {
+                    let mut acc = Complex::new(1.0, 0.0);
+                    let result: CVector = Array1::from_iter(v.iter().map(|&x| {
+                        acc *= x;
+                        acc
+                    }));
+                    Ok(Value::Vector(result.into()))
+                }
+            }
+        },
+        Value::Matrix(m) => {
+            let nrows = m.nrows();
+            let ncols = m.ncols();
+            if nrows == 0 || ncols == 0 {
+                return Ok(Value::Matrix(m.clone()));
+            }
+            if nrows == 1 || ncols == 1 {
+                if dim_arg.is_some_and(|d| reduction_along_singleton(nrows, ncols, d)) {
+                    return Ok(args[0].clone());
+                }
+                let mut out = (**m).clone();
+                if reverse {
+                    let mut acc = Complex::new(1.0, 0.0);
+                    for i in (0..nrows * ncols).rev() {
+                        // row-major linear walk matches m.iter()
+                        let (r, c) = (i / ncols, i % ncols);
+                        acc *= m[[r, c]];
+                        out[[r, c]] = acc;
+                    }
+                } else {
+                    let mut acc = Complex::new(1.0, 0.0);
+                    for i in 0..nrows {
+                        for j in 0..ncols {
+                            acc *= m[[i, j]];
+                            out[[i, j]] = acc;
+                        }
+                    }
+                }
+                return Ok(Value::Matrix(out.into()));
+            }
+            let dim = dim_arg.unwrap_or(1);
+            let mut out = (**m).clone();
+            match (dim, reverse) {
+                (1, false) => {
+                    for j in 0..ncols {
+                        let mut acc = Complex::new(1.0, 0.0);
+                        for i in 0..nrows {
+                            acc *= m[[i, j]];
+                            out[[i, j]] = acc;
+                        }
+                    }
+                }
+                (1, true) => {
+                    for j in 0..ncols {
+                        let mut acc = Complex::new(1.0, 0.0);
+                        for i in (0..nrows).rev() {
+                            acc *= m[[i, j]];
+                            out[[i, j]] = acc;
+                        }
+                    }
+                }
+                (2, false) => {
+                    for i in 0..nrows {
+                        let mut acc = Complex::new(1.0, 0.0);
+                        for j in 0..ncols {
+                            acc *= m[[i, j]];
+                            out[[i, j]] = acc;
+                        }
+                    }
+                }
+                (2, true) => {
+                    for i in 0..nrows {
+                        let mut acc = Complex::new(1.0, 0.0);
+                        for j in (0..ncols).rev() {
+                            acc *= m[[i, j]];
+                            out[[i, j]] = acc;
+                        }
+                    }
+                }
+                _ => unreachable!(),
+            }
+            Ok(Value::Matrix(out.into()))
+        }
+        Value::Scalar(n) => Ok(Value::Scalar(*n)),
+        Value::Complex(c) => Ok(Value::Complex(*c)),
+        other => Err(ScriptError::type_err(format!(
+            "cumprod: unsupported type {}",
+            other.type_name()
+        ))),
+    }
+}
+
+/// Flatten a row/column cash-flow argument into real f64 samples.
+fn cashflow_reals(name: &str, v: &Value) -> Result<Vec<f64>, ScriptError> {
+    match v {
+        Value::Vector(a) => {
+            if let Some(r) = Shared::as_real(a) {
+                return Ok(r.iter().copied().collect());
+            }
+            let mut out = Vec::with_capacity(a.len());
+            for z in a.iter() {
+                if z.im != 0.0 {
+                    return Err(ScriptError::type_err(format!(
+                        "{name}: cash flows must be real"
+                    )));
+                }
+                out.push(z.re);
+            }
+            Ok(out)
+        }
+        Value::Matrix(m) => {
+            let (nr, nc) = (m.nrows(), m.ncols());
+            if nr != 1 && nc != 1 {
+                return Err(ScriptError::type_err(format!(
+                    "{name}: cash flows must be a row or column vector"
+                )));
+            }
+            if let Some(r) = Shared::as_real(m) {
+                return Ok(r.iter().copied().collect());
+            }
+            let mut out = Vec::with_capacity(nr * nc);
+            for z in m.iter() {
+                if z.im != 0.0 {
+                    return Err(ScriptError::type_err(format!(
+                        "{name}: cash flows must be real"
+                    )));
+                }
+                out.push(z.re);
+            }
+            Ok(out)
+        }
+        Value::Scalar(s) => Ok(vec![*s]),
+        Value::Complex(c) if c.im == 0.0 => Ok(vec![c.re]),
+        other => Err(ScriptError::type_err(format!(
+            "{name}: cash flows must be a real vector, got {}",
+            other.type_name()
+        ))),
+    }
+}
+
+fn rates_reals(name: &str, v: &Value) -> Result<(Vec<f64>, bool), ScriptError> {
+    // Returns (rates, is_column) for orientation of a vectorized result.
+    match v {
+        Value::Scalar(s) => Ok((vec![*s], false)),
+        Value::Complex(c) if c.im == 0.0 => Ok((vec![c.re], false)),
+        Value::Vector(a) => {
+            if let Some(r) = Shared::as_real(a) {
+                return Ok((r.iter().copied().collect(), false));
+            }
+            let mut out = Vec::with_capacity(a.len());
+            for z in a.iter() {
+                if z.im != 0.0 {
+                    return Err(ScriptError::type_err(format!("{name}: rate must be real")));
+                }
+                out.push(z.re);
+            }
+            Ok((out, false))
+        }
+        Value::Matrix(m) => {
+            let (nr, nc) = (m.nrows(), m.ncols());
+            if nr != 1 && nc != 1 {
+                return Err(ScriptError::type_err(format!(
+                    "{name}: rate must be a scalar or a row/column vector"
+                )));
+            }
+            if let Some(r) = Shared::as_real(m) {
+                return Ok((r.iter().copied().collect(), nr > 1));
+            }
+            let mut out = Vec::with_capacity(nr * nc);
+            for z in m.iter() {
+                if z.im != 0.0 {
+                    return Err(ScriptError::type_err(format!("{name}: rate must be real")));
+                }
+                out.push(z.re);
+            }
+            Ok((out, nr > 1))
+        }
+        other => Err(ScriptError::type_err(format!(
+            "{name}: rate must be real, got {}",
+            other.type_name()
+        ))),
+    }
+}
+
+/// npv(rate, cf) / npv(rate, cf, terminal) — Excel end-of-period NPV.
+/// `cf(1)` is at t = 1. A rate vector returns one NPV per rate.
+fn builtin_npv(args: Vec<Value>) -> Result<Value, ScriptError> {
+    check_args_range("npv", &args, 2, 3)?;
+    let (rates, is_col) = rates_reals("npv", &args[0])?;
+    let cf = cashflow_reals("npv", &args[1])?;
+    let terminal = if args.len() == 3 {
+        Some(
+            args[2]
+                .to_scalar()
+                .map_err(|e| ScriptError::type_err(format!("npv: terminal value: {e}")))?,
+        )
+    } else {
+        None
+    };
+    let vals = rustlab_core::finance::npv_rates(&rates, &cf, terminal)
+        .map_err(|e| ScriptError::runtime(e.to_string()))?;
+    if vals.len() == 1 {
+        return Ok(Value::Scalar(vals[0]));
+    }
+    if is_col {
+        let n = vals.len();
+        Ok(Value::real_matrix(
+            Array2::from_shape_vec((n, 1), vals).expect("col"),
+        ))
+    } else {
+        Ok(Value::real_vector(Array1::from_vec(vals)))
+    }
+}
+
+/// irr(cf) / [r, all] = irr(cf) — MATLAB Financial Toolbox semantics (t0 at cf(1)).
+fn builtin_irr_nargout(args: Vec<Value>, nargout: usize) -> Result<Value, ScriptError> {
+    check_args("irr", &args, 1)?;
+    let cf = cashflow_reals("irr", &args[0])?;
+    let (primary, all) = rustlab_core::finance::irr(&cf).map_err(|e| {
+        // Surface InvalidParameter as a type/runtime error with the message.
+        ScriptError::runtime(e.to_string())
+    })?;
+    if nargout >= 2 {
+        Ok(Value::Tuple(vec![
+            Value::Scalar(primary),
+            Value::real_matrix(Array2::from_shape_vec((all.len(), 1), all).expect("allrates col")),
+        ]))
+    } else {
+        Ok(Value::Scalar(primary))
+    }
+}
+
 /// argmin / argmax share their comparison-key rules with `min` / `max`:
 /// purely-real input → real value; any complex element → magnitude `|z|`.
 /// Diverges from MATLAB on equal magnitudes (first-occurrence vs MATLAB's
@@ -6248,14 +6638,23 @@ fn parse_trailing_plot_args(builtin: &str, rem: &[Value]) -> (PlotOpts, String) 
 }
 
 /// A compact MATLAB line spec: a base colour, a line style (`-`, `--`, `:`,
-/// `-.`), a marker (`o`, `.`), or a combination such as `r--` or `ko`.
+/// `-.`), a marker, or a combination such as `r--`, `ko`, or `b-o`.
 /// `:` and `-.` draw dashed — the renderers only have solid and dashed.
-/// An extended colour name (`"Gold"`) is not a line spec, so it can still
-/// be a title.
+/// Marker letters match MATLAB (`+ o * . x s d ^ v > < p h`); every backend
+/// draws them as a filled circle. An extended colour name (`"Gold"`) is not
+/// a line spec, so it can still be a title.
 struct ParsedLineSpec {
     color: Option<SeriesColor>,
     style: Option<LineStyle>,
     marker: bool,
+}
+
+/// MATLAB LineSpec marker characters (single code point each).
+fn is_line_spec_marker(s: &str) -> bool {
+    matches!(
+        s,
+        "o" | "." | "+" | "*" | "x" | "s" | "d" | "^" | "v" | ">" | "<" | "p" | "h"
+    )
 }
 
 fn parse_line_spec(s: &str) -> Option<ParsedLineSpec> {
@@ -6293,7 +6692,7 @@ fn parse_line_spec(s: &str) -> Option<ParsedLineSpec> {
     } else {
         None
     };
-    let marker = if rest == "o" || rest == "." {
+    let marker = if is_line_spec_marker(rest) {
         rest = "";
         true
     } else {
@@ -6458,10 +6857,13 @@ fn plot_multiple_pairs(args: &[Value]) -> Result<Option<()>, ScriptError> {
         for pair in pairs {
             let color = pair.color.or(opts.color);
             let style = pair.style.clone().unwrap_or_else(|| opts.style.clone());
-            // A marker with no line style is points. A spec that also names a
-            // line (`r--o`) draws the line — a series is one kind.
-            let marker = (pair.marker && pair.style.is_none())
+            // MATLAB LineSpec: marker alone (`ko`, `o`) → points; line style
+            // alone (`r--`, `-`) → line; both (`b-o`, `r--s`) → line + marks.
+            // Keyword `"marker","o"` without a LineSpec style still means
+            // points-only (one-point lines would otherwise draw nothing).
+            let marker_only = (pair.marker && pair.style.is_none())
                 || (pair.style.is_none() && !pair.marker && opts.wants_markers());
+            let line_with_markers = pair.marker && pair.style.is_some();
             let color = color.unwrap_or_else(|| fig.next_color());
             let sp = fig.current_mut();
             if !title.is_empty() && sp.title.is_empty() {
@@ -6473,13 +6875,14 @@ fn plot_multiple_pairs(args: &[Value]) -> Result<Option<()>, ScriptError> {
                 y_data: pair.y,
                 color,
                 style,
-                kind: if marker {
+                kind: if marker_only {
                     rustlab_plot::PlotKind::Scatter
                 } else {
                     rustlab_plot::PlotKind::Line
                 },
                 y_err_neg: None,
                 y_err_pos: None,
+                markers: line_with_markers,
             });
         }
     });
@@ -6725,6 +7128,7 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value, ScriptError> {
                         kind: rustlab_plot::PlotKind::Line,
                         y_err_neg: None,
                         y_err_pos: None,
+                        markers: false,
                     });
                     sp.series.push(rustlab_plot::Series {
                         label: "real".to_string(),
@@ -6735,6 +7139,7 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value, ScriptError> {
                         kind: rustlab_plot::PlotKind::Line,
                         y_err_neg: None,
                         y_err_pos: None,
+                        markers: false,
                     });
                 });
                 finish_plot(render_figure_terminal())
@@ -7178,6 +7583,7 @@ fn builtin_hline(args: Vec<Value>) -> Result<Value, ScriptError> {
                 kind: rustlab_plot::PlotKind::Line,
                 y_err_neg: None,
                 y_err_pos: None,
+                markers: false,
             });
         }
     });
@@ -14206,6 +14612,7 @@ fn builtin_bar(args: Vec<Value>) -> Result<Value, ScriptError> {
                 kind: rustlab_plot::PlotKind::Bar,
                 y_err_neg: None,
                 y_err_pos: None,
+                markers: false,
             });
         });
         finish_plot(render_figure_terminal())?;
@@ -14252,6 +14659,7 @@ fn builtin_bar(args: Vec<Value>) -> Result<Value, ScriptError> {
                     kind: rustlab_plot::PlotKind::Bar,
                     y_err_neg: None,
                     y_err_pos: None,
+                    markers: false,
                 });
             }
         });

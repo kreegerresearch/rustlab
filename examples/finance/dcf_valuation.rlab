@@ -1,0 +1,37 @@
+# Simple DCF valuation
+#
+# Demonstrates: cumprod revenue, FCF, Gordon terminal, npv enterprise value
+
+years = 1:8;
+g = [1.08, 1.07, 1.06, 1.05, 1.04, 1.04, 1.03, 1.03];
+rev0 = 100.0;
+revenue = rev0 * cumprod(g);
+
+margin = 0.22;
+fcf = margin * revenue;
+
+WACC = 0.09;
+g_term = 0.025;
+terminal = fcf(end) * (1 + g_term) / (WACC - g_term);
+enterprise = npv(WACC, fcf, terminal);
+
+disp(sprintf("Year-8 FCF ($M) = %.3f", fcf(end)))
+disp(sprintf("Terminal value ($M) = %.3f", terminal))
+disp(sprintf("Enterprise value ($M) = %.3f", enterprise))
+
+# IRR of (−EV, FCF with terminal baked into the last period) recovers WACC
+flows = fcf;
+flows(end) = flows(end) + terminal;
+r = irr([-enterprise, flows]);
+if abs(r - WACC) > 1e-8
+    error("IRR did not recover WACC");
+end
+disp(sprintf("IRR = %.4f %% (should match WACC)", r * 100))
+
+clf
+plot(years, fcf, "g-o")
+title("Free cash flow")
+xlabel("Year")
+ylabel("FCF ($M)")
+grid on
+savefig("dcf_fcf.svg")

@@ -21993,6 +21993,72 @@ mod log_axis_and_legend_tests {
     }
 
     #[test]
+    fn combined_line_and_marker_spec_keeps_both() {
+        // Regression: `"b-o"` / `"r--s"` used to drop the marker whenever a
+        // line style was also present (Line XOR Scatter). MATLAB draws both.
+        use rustlab_plot::{LineStyle, PlotKind, SeriesColor};
+        for (src, color, style) in [
+            (
+                "plot([1, 2, 3], [1, 2, 3], \"b-o\")",
+                Some(SeriesColor::Blue),
+                LineStyle::Solid,
+            ),
+            (
+                "plot([1, 2, 3], [1, 2, 3], \"-o\")",
+                None,
+                LineStyle::Solid,
+            ),
+            (
+                "plot([1, 2, 3], [1, 2, 3], \"r--s\")",
+                Some(SeriesColor::Red),
+                LineStyle::Dashed,
+            ),
+            (
+                "plot([1, 2, 3], [1, 2, 3], \"k:x\")",
+                Some(SeriesColor::Black),
+                LineStyle::Dashed,
+            ),
+        ] {
+            run(src);
+            current(|sp| {
+                assert_eq!(sp.series.len(), 1, "{src}");
+                let s = &sp.series[0];
+                assert_eq!(s.kind, PlotKind::Line, "{src}");
+                assert!(s.markers, "combined LineSpec must keep markers: {src}");
+                assert_eq!(s.style, style, "{src}");
+                if let Some(c) = color {
+                    assert_eq!(s.color, c, "{src}");
+                }
+            });
+        }
+    }
+
+    #[test]
+    fn marker_only_and_line_only_line_specs() {
+        use rustlab_plot::{LineStyle, PlotKind, SeriesColor};
+        run(r#"plot([1, 2, 3], [1, 2, 3], "o")"#);
+        current(|sp| {
+            let s = &sp.series[0];
+            assert_eq!(s.kind, PlotKind::Scatter);
+            assert!(!s.markers, "Scatter already draws marks; flag stays false");
+        });
+        run(r#"plot([1, 2, 3], [1, 2, 3], "-")"#);
+        current(|sp| {
+            let s = &sp.series[0];
+            assert_eq!(s.kind, PlotKind::Line);
+            assert!(!s.markers);
+            assert_eq!(s.style, LineStyle::Solid);
+        });
+        run(r#"plot([1, 2, 3], [1, 2, 3], "bo")"#);
+        current(|sp| {
+            let s = &sp.series[0];
+            assert_eq!(s.kind, PlotKind::Scatter);
+            assert_eq!(s.color, SeriesColor::Blue);
+            assert!(!s.markers);
+        });
+    }
+
+    #[test]
     fn plot_real_title_still_works() {
         run("plot([1, 2, 3], [1, 2, 3], \"My Chart\")");
         current(|sp| assert_eq!(sp.title, "My Chart"));

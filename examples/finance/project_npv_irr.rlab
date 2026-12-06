@@ -1,0 +1,37 @@
+# Project NPV and IRR
+#
+# Demonstrates: Excel npv (+ t0 outlay), irr, NPV-vs-rate curve marked at IRR
+
+outlay = -1000.0;
+cf = [400, 450, 500, 200];          # end-of-period inflows at t = 1..4
+cf_t0 = [outlay, cf];               # MATLAB irr / pvvar layout
+
+r = irr(cf_t0);
+disp(sprintf("IRR = %.4f %%", r * 100))
+
+# t0 NPV at a hurdle rate = outlay + Excel npv of later flows
+hurdle = 0.10;
+npv_h = outlay + npv(hurdle, cf);
+disp(sprintf("NPV at %.0f%% = %.2f", hurdle * 100, npv_h))
+
+# Identity: t0 NPV at the IRR is ~0
+t = 0:(length(cf_t0) - 1);
+residual = sum(cf_t0 ./ (1 + r).^t);
+if abs(residual) > 1e-8
+    error("NPV at IRR is not near zero");
+end
+
+# Curve: same t0 convention across a rate grid; mark the IRR
+rates = 0.0:0.005:0.40;
+curve = outlay + npv(rates, cf);
+
+clf
+hold on
+plot(rates * 100, curve, "k-")
+plot(r * 100, 0, "ro")              # IRR crosses zero
+hold off
+title("Project NPV vs discount rate")
+xlabel("Discount rate (%)")
+ylabel("NPV")
+grid on
+savefig("project_npv_irr.svg")

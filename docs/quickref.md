@@ -274,6 +274,18 @@ stacked = cat(3, [1,2;3,4], [5,6;7,8])    # Tensor3(2, 2, 2)
 
 ---
 
+## Finance
+
+| Function | Description |
+|---|---|
+| `cumprod(v)` / `cumprod(M, dim)` / `cumprod(..., "reverse")` | Running products; same shape/dim rules as `cumsum`; `"reverse"` from end to start. Compound growth: `rev0 * cumprod(g)`. |
+| `npv(rate, cf)` / `npv(rate, cf, terminal)` | Excel end-of-period NPV (`cf(1)` at t=1); optional terminal at last period; vectorized rates. |
+| `irr(cf)` / `[r, all] = irr(cf)` | Internal rate of return (`cf(1)` at t0, MATLAB selection); errors if no sign change. |
+
+Examples: `examples/finance/*.rlab`, notebook `examples/notebooks/dcf.md`.
+
+---
+
 ## Linear Algebra
 
 | Function | Description |

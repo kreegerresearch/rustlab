@@ -172,6 +172,11 @@ pub struct Series {
     /// When both are `Some`, lengths must match `y_data`. Symmetric
     /// `errorbar(x, y, e)` stores the same vector in both.
     pub y_err_pos: Option<Vec<f64>>,
+    /// When `kind` is [`PlotKind::Line`], also draw point markers at each
+    /// sample (MATLAB `'-o'` / `'b-o'`). Ignored for Scatter / Stem / Bar /
+    /// ErrorBar, which already draw marks. Glyphs are filled circles on
+    /// every backend.
+    pub markers: bool,
 }
 
 /// Discriminator for the three heatmap-shaped builtins: continuous-value
@@ -1600,6 +1605,7 @@ mod axis_bounds_tests {
             kind: PlotKind::ErrorBar,
             y_err_neg: Some(e.clone()),
             y_err_pos: Some(e),
+            markers: false,
         });
         sp
     }
@@ -1645,6 +1651,7 @@ mod axis_bounds_tests {
             kind: PlotKind::Line,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         });
         let (x0, x1, _, _) = compute_axis_bounds(&sp).expect("bounds");
         assert_eq!((x0, x1), (1.0, 6.0));
@@ -1722,6 +1729,7 @@ mod content_hash_tests {
             kind: PlotKind::Line,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         });
         assert_ne!(drawn.content_hash(), fig.content_hash());
         assert!(drawn.has_drawable_content());

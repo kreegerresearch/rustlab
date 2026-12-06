@@ -87,6 +87,7 @@ fn fixture() -> Vec<Rendered> {
         kind: PlotKind::Line,
         y_err_neg: None,
         y_err_pos: None,
+        markers: false,
     });
     let prose = "\
 # Sample

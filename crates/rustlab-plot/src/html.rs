@@ -812,15 +812,28 @@ yaxis{ax}: {{ domain: [{y0:.4}, {y1:.4}], anchor: "{x_id}", automargin: true, ti
                     } else {
                         ""
                     };
+                    // MATLAB `'-o'` / `'b-o'`: line and markers together.
+                    // Size 8 reads clearly next to a stroke-2 line (Scatter tips
+                    // stay at 6 — they are the only ink on that series).
+                    let (mode, marker_attr) = if series.markers {
+                        (
+                            "lines+markers",
+                            format!(r#", marker: {{ color: "{color_str}", size: 8 }}"#),
+                        )
+                    } else {
+                        ("lines", String::new())
+                    };
                     traces.push_str(&format!(
-                        r#"{{ x: {x}, y: {y}, type: "{stype}", mode: "lines", name: "{name}", line: {{ color: "{color}", dash: "{dash}" }}, xaxis: "{xa}", yaxis: "{ya}"{legend} }},
+                        r#"{{ x: {x}, y: {y}, type: "{stype}", mode: "{mode}", name: "{name}", line: {{ color: "{color}", dash: "{dash}" }}{marker}, xaxis: "{xa}", yaxis: "{ya}"{legend} }},
 "#,
                         stype = scatter_type,
+                        mode = mode,
                         x = x_json,
                         y = json_f64_array(&series.y_data),
                         name = escape_js(&series.label),
                         color = color_str,
                         dash = dash,
+                        marker = marker_attr,
                         xa = xaxis_ref,
                         ya = yaxis_ref,
                         legend = legend_attr,
@@ -1108,6 +1121,7 @@ mod tests {
                 kind: PlotKind::Line,
                 y_err_neg: None,
                 y_err_pos: None,
+                markers: false,
             });
         }
         let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
@@ -1206,6 +1220,7 @@ mod tests {
             kind: PlotKind::Bar,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         });
 
         let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
@@ -1258,6 +1273,7 @@ mod tests {
             kind: PlotKind::Line,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         });
 
         let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
@@ -1296,6 +1312,7 @@ mod tests {
                 kind: PlotKind::ErrorBar,
                 y_err_neg: Some(vec![0.2; 6]),
                 y_err_pos: Some(vec![0.2; 6]),
+                markers: false,
             });
         }
         let (x0, x1, _, _) =
@@ -1323,6 +1340,7 @@ mod tests {
                 kind: PlotKind::ErrorBar,
                 y_err_neg: Some(vec![0.2; 6]),
                 y_err_pos: Some(vec![0.2; 6]),
+                markers: false,
             });
         }
         let div2 = render_figure_plotly_div(&fig2, "eb", Theme::default().colors());
@@ -1354,6 +1372,7 @@ mod tests {
             kind: PlotKind::Line,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         });
 
         let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
@@ -1383,6 +1402,7 @@ mod tests {
             kind: PlotKind::Line,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         });
         let div2 = render_figure_plotly_div(&fig2, "plot", Theme::default().colors());
         assert!(
@@ -1412,6 +1432,7 @@ mod tests {
                 kind: PlotKind::Line,
                 y_err_neg: None,
                 y_err_pos: None,
+                markers: false,
             });
         }
         let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
@@ -1448,6 +1469,7 @@ mod tests {
             kind: PlotKind::Line,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         });
         let theme = Theme::default().colors();
         let div = render_figure_plotly_div(&fig, "plot", theme);
@@ -1547,6 +1569,7 @@ mod tests {
             kind: PlotKind::Line,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         }
     }
 
@@ -1663,12 +1686,57 @@ mod tests {
             kind: PlotKind::Line,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         });
         let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
         assert_eq!(div.matches(r#"type: "scatter""#).count(), 2, "{div}");
         assert!(
             div.contains("0.25,0.5,0.75"),
             "line samples missing:\n{div}"
+        );
+    }
+
+    #[test]
+    fn line_with_markers_emits_plotly_lines_plus_markers() {
+        // MATLAB `plot(x, y, 'b-o')` must be mode "lines+markers", not "lines".
+        let mut fig = FigureState::new();
+        fig.current_mut().series.push(Series {
+            label: String::new(),
+            x_data: vec![1.0, 2.0, 3.0],
+            y_data: vec![1.0, 4.0, 9.0],
+            color: SeriesColor::Blue,
+            style: LineStyle::Solid,
+            kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
+            markers: true,
+        });
+        let div = render_figure_plotly_div(&fig, "plot", Theme::default().colors());
+        assert!(
+            div.contains(r#"mode: "lines+markers""#),
+            "expected lines+markers mode:\n{div}"
+        );
+        assert!(
+            div.contains("marker:"),
+            "expected marker attribute:\n{div}"
+        );
+        // Line-only stays "lines".
+        let mut fig2 = FigureState::new();
+        fig2.current_mut().series.push(Series {
+            label: String::new(),
+            x_data: vec![1.0, 2.0],
+            y_data: vec![1.0, 2.0],
+            color: SeriesColor::Red,
+            style: LineStyle::Solid,
+            kind: PlotKind::Line,
+            y_err_neg: None,
+            y_err_pos: None,
+            markers: false,
+        });
+        let div2 = render_figure_plotly_div(&fig2, "plot", Theme::default().colors());
+        assert!(
+            div2.contains(r#"mode: "lines""#) && !div2.contains("lines+markers"),
+            "line-only must stay mode lines:\n{div2}"
         );
     }
 
