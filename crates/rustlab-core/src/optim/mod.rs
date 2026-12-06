@@ -3,11 +3,12 @@
 //!
 //! Pure Rust — no FFI. Algorithms:
 //! - Nelder–Mead simplex (Lagarias et al.) for unconstrained `fminsearch`
-//! - Levenberg–Marquardt for nonlinear least squares (bounds via projection;
-//!   trust-region-reflective is not implemented)
+//! - Trust-region-reflective (Coleman–Li; MATLAB default) and Levenberg–Marquardt
+//!   for nonlinear least squares
 
 pub mod fminsearch;
 pub mod lsq;
+pub(crate) mod trr;
 
 pub use fminsearch::{fminsearch, FminsearchOptions, FminsearchResult};
-pub use lsq::{lsqnonlin, LsqOptions, LsqResult};
+pub use lsq::{lsqnonlin, LsqAlgorithm, LsqOptions, LsqResult};

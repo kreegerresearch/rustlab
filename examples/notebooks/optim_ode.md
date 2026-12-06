@@ -9,10 +9,10 @@ rustlab ships MATLAB-compatible **optimization** (`optimset`, `fminsearch`,
 This notebook is a short tour with plots kept to one panel each for legibility
 in light and dark notebook themes.
 
-> **Least-squares algorithms:** `lsqnonlin` and `lsqcurvefit` use
-> Levenberg–Marquardt with bound projection. MATLAB's
-> `Algorithm` `"trust-region-reflective"` is not implemented; that setting
-> prints a warning and falls back to LM.
+> **Least-squares algorithms:** default is MATLAB's
+> `"trust-region-reflective"` (Coleman–Li). Select
+> `"levenberg-marquardt"` via `optimset('Algorithm', …)`. Underdetermined
+> problems (`m < n`) auto-switch to LM, as MATLAB does.
 
 ## Rosenbrock with `fminsearch`
 
@@ -27,7 +27,9 @@ fprintf("x = [%.4f, %.4f],  fval = %.3e\n", x(1), x(2), fval);
 
 ## Servo step fit with `lsqcurvefit`
 
-First-order step $K(1 - e^{-t/\tau})$ fit to synthetic calibration data:
+First-order step $K(1 - e^{-t/\tau})$ fit to synthetic calibration data
+(default trust-region-reflective). A second fit clamps $K \le 1.0$ so the
+upper bound is active:
 
 ```rustlab
 K_true = 1.2;
@@ -39,15 +41,22 @@ opts = optimset('Display', 'off');
 p = lsqcurvefit(servo, [0.8; 0.15], t, y, opts);
 y_fit = servo(p, t);
 
+lb = [0; 0.01];
+ub = [1.0; 2.0];
+[pb, resnorm, ~, exitflag] = lsqcurvefit(servo, [0.8; 0.15], t, y, lb, ub, opts);
+y_b = servo(pb, t);
+
 clf
-plot(t, y, 'o', t, y_fit, '-')
+plot(t, y, 'o', t, y_fit, '-', t, y_b, '--')
 xlabel("time (s)")
 ylabel("position (units)")
 title("Servo step calibration")
-legend("data", "lsqcurvefit model")
+legend("data", "unbounded", "K ≤ 1 bound")
 grid on
 fprintf("K = %.3f (true %.3f),  tau = %.3f (true %.3f)\n", ...
     p(1), K_true, p(2), tau_true);
+fprintf("bounded: K = %.3f, tau = %.3f, exitflag = %d, resnorm = %.3e\n", ...
+    pb(1), pb(2), exitflag, resnorm);
 ```
 
 ## Exponential decay with `ode45`

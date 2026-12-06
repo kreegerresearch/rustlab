@@ -2338,7 +2338,7 @@ fzero(@(x) cos(x), [0, 2])   % π/2
 ```
 
 ### `optimset()` / `optimset('Name', value, …)` / `optimset(old, …)`
-Build or update an optimization options struct for `fminsearch`, `lsqnonlin`, and `lsqcurvefit`. With no arguments, returns a template whose fields are `None`. `optimset(old, 'TolX', 1e-6, …)` overwrites pairs; `optimset(old, new)` merges a second struct (non-`None` fields from `new` win). Recognized names (case-insensitive): `TolX`, `TolFun`, `MaxIter`, `MaxFunEvals`, `Display` (`'off'`, `'iter'`, `'final'`, `'notify'`), `Jacobian` (`'on'` / `'off'`), `Algorithm` (see `lsqnonlin`).
+Build or update an optimization options struct for `fminsearch`, `lsqnonlin`, and `lsqcurvefit`. With no arguments, returns a template whose fields are `None`. `optimset(old, 'TolX', 1e-6, …)` overwrites pairs; `optimset(old, new)` merges a second struct (non-`None` fields from `new` win). Recognized names (case-insensitive): `TolX` / `StepTolerance`, `TolFun` / `FunctionTolerance`, `OptimalityTolerance`, `MaxIter`, `MaxFunEvals`, `Display` (`'off'`, `'iter'`, `'final'`, `'notify'`), `Jacobian` (`'on'` / `'off'`), `Algorithm` (see `lsqnonlin`).
 ```
 opts = optimset('Display', 'off', 'TolFun', 1e-8);
 tol  = optimget(opts, 'TolX', 1e-4);   % default when field unset
@@ -2351,6 +2351,8 @@ Read one field from an `optimset` struct. Missing or empty fields return `defaul
 Derivative-free Nelder–Mead minimization of a real scalar objective. `fun` is a lambda or function handle; `x0` is a real scalar or column vector of starting values. Without `options`, defaults are `TolX` = `TolFun` = `1e-4` and `MaxIter` = `MaxFunEvals` = `200*n` with `n = numel(x0)`.
 
 Outputs (nargout-aware): `x`; `[x, fval]`; `[x, fval, exitflag]` (`1` converged, `0` iteration/eval limit); four outputs add `output` with `iterations`, `funcCount`, `algorithm`, `message`. With `Display` `'notify'` (default when no struct is passed), a non-success message prints on stderr.
+
+**Not implemented:** `OutputFcn`, `PlotFcns`, and MATLAB's `optimoptions` object class (use `optimset` structs).
 ```
 opts = optimset('Display', 'off');
 rosen = @(x) (1 - x(1))^2 + 100 * (x(2) - x(1)^2)^2;
@@ -2358,23 +2360,28 @@ rosen = @(x) (1 - x(1))^2 + 100 * (x(2) - x(1)^2)^2;
 ```
 
 ### `lsqnonlin(fun, x0 [, lb, ub [, options]])`
-Nonlinear least squares: minimize `‖F(x)‖²` where `fun` returns a real residual vector `F`. `x0` is a column of parameters; `lb`/`ub` are optional bound vectors (empty `[]` skips a side). Options come from `optimset`; defaults include `TolX` = `TolFun` = `1e-6`, `MaxIter` = `400`, `MaxFunEvals` = `100*n`, and `Jacobian` `'off'` (forward finite differences). With `Jacobian` `'on'`, `fun` must return `[F, J]` with `J` an `m×n` real Jacobian.
+Nonlinear least squares: minimize `‖F(x)‖²` where `fun` returns a real residual vector `F`. `x0` is a column of parameters; `lb`/`ub` are optional bound vectors (empty `[]` skips a side). Options come from `optimset`; defaults match MATLAB: `TolX` / `TolFun` / `OptimalityTolerance` = `1e-6`, `MaxIter` = `400`, `MaxFunEvals` = `100*n` (TRR) or `200*n` (LM), and `Jacobian` `'off'` (forward finite differences). With `Jacobian` `'on'`, `fun` must return `[F, J]` with `J` an `m×n` real Jacobian.
 
-**Algorithm:** Levenberg–Marquardt with bound projection after each trial step. MATLAB's trust-region-reflective method is not implemented; `Algorithm` containing `"trust"` warns and uses LM anyway.
+**Algorithms** (`optimset('Algorithm', …)`):
+- `"trust-region-reflective"` (**default**) — Coleman–Li interior reflective Newton with true bound handling (scaling + reflection, not clamping). Requires `m ≥ n`; underdetermined problems auto-switch to LM (MATLAB behaviour).
+- `"levenberg-marquardt"` — damped Gauss–Newton; `lb`/`ub` are enforced by projection after each trial step (MATLAB's LM path does not use reflection).
+- `"interior-point"` — not implemented (needs linear/nonlinear constraints).
 
-Outputs: `x`; `[x, resnorm]`; `[x, resnorm, residual]`; four outputs add `exitflag` (`1` success, `0` limit, `2` stagnation, `-2` infeasible bounds).
+Outputs (nargout-aware, MATLAB order): `x`; `[x, resnorm]`; `[x, resnorm, residual]`; four outputs add `exitflag` (`1` first-order optimality, `2` step small, `3` residual change small, `4` search direction small, `0` budget, `-2` infeasible bounds); five add `output` (`iterations`, `funcCount`, `algorithm`, `message`); six add `lambda` with `.lower` / `.upper`; seven add the final `jacobian`.
 
 ### `lsqcurvefit(fun, x0, xdata, ydata [, lb, ub [, options]])`
-Fit model `fun(p, xdata)` to data: internally minimizes `fun(p, xdata) - ydata` with the same LM engine and options as `lsqnonlin`. `xdata` and `ydata` are real vectors of equal length. With `Jacobian` `'on'`, `fun` returns `[fvals, J]` where `fvals` is the model evaluated at every `xdata` point and `J` is `length(xdata)×n`.
+Fit model `fun(p, xdata)` to data: internally minimizes `fun(p, xdata) - ydata` with the same engine and options as `lsqnonlin`. `xdata` and `ydata` are real vectors of equal length. With `Jacobian` `'on'`, `fun` returns `[fvals, J]` where `fvals` is the model evaluated at every `xdata` point and `J` is `length(xdata)×n`.
 ```
 t = linspace(0, 2, 40);
-y = 1.2 * (1 - exp(-t / 0.35));   % noisy-free demo data
+y = 1.2 * (1 - exp(-t / 0.35));   % noise-free demo data
 model = @(p, tau) p(1) * (1 - exp(-tau / p(2)));
 p = lsqcurvefit(model, [0.5; 0.1], t, y, optimset('Display', 'off'));
 ```
 
 ### `odeset()` / `odeset('Name', value, …)` / `odeset(old, …)`
 Options struct for `ode45` / `ode23`. Fields: `RelTol` (default `1e-3`), `AbsTol` (scalar or length-`n` vector, default `1e-6`), `MaxStep`, `InitialStep`, `Refine` (output density; `ode45` defaults to refine 4 when unset), and `Events` (lambda or function handle). Event functions return `[value, isterminal, direction]` vectors of equal length, or a single `value` vector (non-terminal, all directions). `value` crossing zero triggers an event; `isterminal` `1` stops integration; `direction` is `-1`, `0`, or `+1` to filter crossings.
+
+**Not implemented** (error if set): `Mass`, `Jacobian` / `JPattern` / `Vectorized`, `NonNegative`, `OutputFcn`, `OutputSel`, `Stats`, `NormControl`. Stiff solvers (`ode15s`, …) are not shipped.
 
 ### `ode45(odefun, tspan, y0 [, options])` / `ode23(…)`
 Adaptive explicit Runge–Kutta integration. `odefun` is `@(t, y)` returning the state derivative as a real vector matching `y0`. `tspan` is a vector with at least two endpoints; more than two points fixes the output times (interpolated). `y0` is a scalar or vector. Two outputs: `[t, y]` with `t` length `nt` and `y` an `nt×n` matrix (row `k` is the state at `t(k)`). Five outputs add `[t, y, te, ye, ie]` when events fire.
@@ -5473,23 +5480,25 @@ feval("sin", pi/2)    # → 1.0
 feval("fir_lowpass", 32, 1000.0, 44100.0, "hann")
 ```
 
-### `rk4(f, x0, t)`
-Fixed-step 4th-order Runge-Kutta ODE integrator. Solves dx/dt = f(x, t) from `t(1)` to `t(end)`.
+### `rk4(f, y0, t)`
+Fixed-step 4th-order Runge-Kutta ODE integrator. Solves `dy/dt = f(t, y)` from `t(1)` to `t(end)`.
+The RHS calling convention and `nt×n` output layout match `ode45` (breaking change in 0.3.121:
+previously `f(x, t)` with an `n×nt` result).
 
 | Argument | Type | Description |
 |---|---|---|
-| `f` | callable | Dynamics function `f(x, t)` → x_dot; accepts lambda, handle, or user function |
-| `x0` | scalar or vector | Initial state |
+| `f` | callable | Dynamics function `f(t, y)` → ydot; accepts lambda, handle, or user function |
+| `y0` | scalar or vector | Initial state |
 | `t` | vector | Time points (at least 2); step size = `t(i+1) - t(i)` |
 
-Returns an `nx × nt` matrix where each column is the state at the corresponding time point.
+Returns a length-`nt` vector for a 1-state system, otherwise an `nt × n` matrix where each **row** is the state at the corresponding time point (same layout as `ode45`).
 ```
-# Scalar ODE: dx/dt = -x
-X = rk4(@(x, t) -x, 1.0, linspace(0, 5, 100))
+# Scalar ODE: dy/dt = -y
+Y = rk4(@(t, y) -y, 1.0, linspace(0, 5, 100))
 
 # 2D system: harmonic oscillator
-f = @(x, t) [x(2); -x(1)]
-X = rk4(f, [1; 0], linspace(0, 10, 200))
+f = @(t, y) [y(2); -y(1)]
+Y = rk4(f, [1; 0], linspace(0, 10, 200))   % size(Y) == [200, 2]
 ```
 
 ---

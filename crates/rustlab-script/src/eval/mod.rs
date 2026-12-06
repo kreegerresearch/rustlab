@@ -3222,11 +3222,12 @@ impl Evaluator {
     }
 
     /// Fixed-step 4th-order Runge-Kutta integrator.
-    /// `rk4(f, x0, t)` — f(x, t) returns x_dot; x0 is initial state; t is time vector.
-    /// Returns an n×length(t) matrix where column k is the state at t[k].
-    fn eval_rk4(&mut self, func: Value, x0: Value, t_val: Value) -> Result<Value, ScriptError> {
+    /// `rk4(f, y0, t)` — `f(t, y)` returns `ydot` (MATLAB / `ode45` convention);
+    /// `y0` is the initial state; `t` is the time vector.
+    /// Returns an `nt×n` matrix (time down rows), matching `ode45`. A 1-state
+    /// system returns a length-`nt` vector.
+    fn eval_rk4(&mut self, func: Value, y0: Value, t_val: Value) -> Result<Value, ScriptError> {
         use ndarray::Array2;
-        use num_complex::Complex;
 
         let t_vec = t_val
             .to_cvector()
@@ -3238,48 +3239,47 @@ impl Evaluator {
             ));
         }
 
-        // x0 can be a scalar, vector (column), or 1×1 matrix
-        let state0: Vec<f64> = match &x0 {
+        // y0 can be a scalar, vector, or column matrix
+        let state0: Vec<f64> = match &y0 {
             Value::Scalar(s) => vec![*s],
             Value::Vector(v) => v.iter().map(|c| c.re).collect(),
             Value::Matrix(m) if m.ncols() == 1 => m.column(0).iter().map(|c| c.re).collect(),
+            Value::Matrix(m) if m.nrows() == 1 => m.row(0).iter().map(|c| c.re).collect(),
             other => {
                 return Err(ScriptError::runtime(format!(
-                    "rk4: x0 must be a scalar or column vector, got {}",
+                    "rk4: y0 must be a scalar or vector, got {}",
                     other.type_name()
                 )))
             }
         };
-        let nx = state0.len();
+        let ny = state0.len();
 
-        // Output: nx × nt matrix
-        let mut result: Vec<Vec<f64>> = vec![vec![0.0; nt]; nx];
-        for i in 0..nx {
-            result[i][0] = state0[i];
-        }
+        // Trajectories stored as nt × ny (row k = state at t[k]).
+        let mut traj: Vec<Vec<f64>> = vec![vec![0.0; ny]; nt];
+        traj[0].copy_from_slice(&state0);
 
-        // Helper: call f(x, t) and return x_dot as Vec<f64>
+        // Helper: call f(t, y) and return ydot as Vec<f64>
         let call_f = |ev: &mut Evaluator,
-                      x_state: &[f64],
+                      y_state: &[f64],
                       t_scalar: f64,
                       func: &Value|
          -> Result<Vec<f64>, ScriptError> {
-            let x_arg = if nx == 1 {
-                Value::Scalar(x_state[0])
+            let y_arg = if ny == 1 {
+                Value::Scalar(y_state[0])
             } else {
-                // column vector as Matrix nx×1
                 let col: ndarray::Array2<num_complex::Complex<f64>> =
-                    Array2::from_shape_fn((nx, 1), |(i, _)| Complex::new(x_state[i], 0.0));
+                    Array2::from_shape_fn((ny, 1), |(i, _)| Complex::new(y_state[i], 0.0));
                 Value::Matrix(col.into())
             };
             let t_arg = Value::Scalar(t_scalar);
-            let out = ev.call_callable(func.clone(), vec![x_arg, t_arg])?;
+            let out = ev.call_callable(func.clone(), vec![t_arg, y_arg])?;
             match out {
                 Value::Scalar(s) => Ok(vec![s]),
                 Value::Vector(v) => Ok(v.iter().map(|c| c.re).collect()),
                 Value::Matrix(m) if m.ncols() == 1 => {
                     Ok(m.column(0).iter().map(|c| c.re).collect())
                 }
+                Value::Matrix(m) if m.nrows() == 1 => Ok(m.row(0).iter().map(|c| c.re).collect()),
                 other => Err(ScriptError::runtime(format!(
                     "rk4: f must return a scalar or column vector, got {}",
                     other.type_name()
@@ -3287,46 +3287,46 @@ impl Evaluator {
             }
         };
 
-        let mut x = state0.clone();
+        let mut y = state0.clone();
         for k in 0..(nt - 1) {
             let tk = t_vec[k].re;
             let tk1 = t_vec[k + 1].re;
             let h = tk1 - tk;
 
-            let k1 = call_f(self, &x, tk, &func)?;
-            let x2: Vec<f64> = x
+            let k1 = call_f(self, &y, tk, &func)?;
+            if k1.len() != ny {
+                return Err(ScriptError::runtime(format!(
+                    "rk4: f returned length {}, expected {ny}",
+                    k1.len()
+                )));
+            }
+            let y2: Vec<f64> = y
                 .iter()
                 .zip(&k1)
-                .map(|(xi, ki)| xi + 0.5 * h * ki)
+                .map(|(yi, ki)| yi + 0.5 * h * ki)
                 .collect();
-            let k2 = call_f(self, &x2, tk + 0.5 * h, &func)?;
-            let x3: Vec<f64> = x
+            let k2 = call_f(self, &y2, tk + 0.5 * h, &func)?;
+            let y3: Vec<f64> = y
                 .iter()
                 .zip(&k2)
-                .map(|(xi, ki)| xi + 0.5 * h * ki)
+                .map(|(yi, ki)| yi + 0.5 * h * ki)
                 .collect();
-            let k3 = call_f(self, &x3, tk + 0.5 * h, &func)?;
-            let x4: Vec<f64> = x.iter().zip(&k3).map(|(xi, ki)| xi + h * ki).collect();
-            let k4 = call_f(self, &x4, tk1, &func)?;
+            let k3 = call_f(self, &y3, tk + 0.5 * h, &func)?;
+            let y4: Vec<f64> = y.iter().zip(&k3).map(|(yi, ki)| yi + h * ki).collect();
+            let k4 = call_f(self, &y4, tk1, &func)?;
 
-            for i in 0..nx {
-                x[i] += h / 6.0 * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]);
-                result[i][k + 1] = x[i];
+            for i in 0..ny {
+                y[i] += h / 6.0 * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]);
             }
+            traj[k + 1].copy_from_slice(&y);
         }
 
-        // Build nx×nt matrix (row i = state component i over time)
-        let mut out_mat: ndarray::Array2<num_complex::Complex<f64>> = Array2::zeros((nx, nt));
-        for i in 0..nx {
-            for k in 0..nt {
-                out_mat[[i, k]] = Complex::new(result[i][k], 0.0);
-            }
-        }
-        if nx == 1 {
-            // 1-state system: return as a plain vector for convenience
-            Ok(Value::Vector(out_mat.row(0).to_owned().into()))
+        if ny == 1 {
+            let v: Vec<f64> = traj.iter().map(|row| row[0]).collect();
+            Ok(Value::real_vector(ndarray::Array1::from_vec(v)))
         } else {
-            Ok(Value::Matrix(out_mat.into()))
+            let out = Array2::from_shape_fn((nt, ny), |(k, i)| traj[k][i]);
+            Ok(Value::real_matrix(out))
         }
     }
 

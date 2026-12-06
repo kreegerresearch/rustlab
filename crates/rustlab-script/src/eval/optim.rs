@@ -6,7 +6,8 @@ use super::Evaluator;
 use crate::error::ScriptError;
 use ndarray::Array2;
 use rustlab_core::optim::{
-    fminsearch as core_fminsearch, lsqnonlin as core_lsq, FminsearchOptions, LsqOptions,
+    fminsearch as core_fminsearch, lsqnonlin as core_lsq, FminsearchOptions, LsqAlgorithm,
+    LsqOptions,
 };
 use std::collections::HashMap;
 
@@ -254,10 +255,22 @@ fn builtin_optimset(args: Vec<Value>) -> Result<Value, ScriptError> {
         let key = args[i]
             .to_str()
             .map_err(|_| ScriptError::runtime("optimset: option name must be a string".into()))?;
-        fields.insert(normalize_opt_key(&key), args[i + 1].clone());
+        let canon = normalize_opt_key(&key);
+        reject_unimplemented_optim_option(&canon)?;
+        fields.insert(canon, args[i + 1].clone());
         i += 2;
     }
     Ok(Value::Struct(fields))
+}
+
+fn reject_unimplemented_optim_option(key: &str) -> Result<(), ScriptError> {
+    let lower = key.to_ascii_lowercase();
+    if lower == "outputfcn" || lower == "plotfcns" {
+        return Err(ScriptError::runtime(format!(
+            "optimset: option \"{key}\" is not implemented"
+        )));
+    }
+    Ok(())
 }
 
 fn builtin_optimget(args: Vec<Value>) -> Result<Value, ScriptError> {
@@ -298,6 +311,9 @@ fn empty_optimset() -> Value {
         "Display",
         "Jacobian",
         "Algorithm",
+        "FunctionTolerance",
+        "StepTolerance",
+        "OptimalityTolerance",
     ] {
         fields.insert(k.into(), Value::None);
     }
@@ -319,11 +335,13 @@ fn is_optim_struct(v: &Value) -> bool {
 }
 
 fn normalize_opt_key(k: &str) -> String {
-    // Case-insensitive match to canonical MATLAB spelling.
+    // Case-insensitive match to canonical MATLAB / optimoptions spelling.
+    // StepTolerance → TolX, FunctionTolerance → TolFun (optimset legacy names).
     let lower = k.to_ascii_lowercase();
     match lower.as_str() {
-        "tolx" => "TolX".into(),
-        "tolfun" => "TolFun".into(),
+        "tolx" | "steptolerance" => "TolX".into(),
+        "tolfun" | "functiontolerance" => "TolFun".into(),
+        "optimalitytolerance" => "OptimalityTolerance".into(),
         "maxiter" | "maxiterations" => "MaxIter".into(),
         "maxfunevals" | "maxfunctionevaluations" => "MaxFunEvals".into(),
         "display" => "Display".into(),
@@ -368,13 +386,20 @@ fn parse_fmin_opts(v: &Value, n: usize) -> Result<FminsearchOptions, ScriptError
 }
 
 fn parse_lsq_opts(opt: &Option<Value>, n: usize) -> Result<(LsqOptions, bool), ScriptError> {
+    // Defaults match MATLAB lsqnonlin for trust-region-reflective:
+    // TolX/TolFun/OptimalityTolerance = 1e-6, MaxIter = 400, MaxFunEvals = 100*n.
+    // LM uses MaxFunEvals = 200*n when that algorithm is selected and MaxFunEvals
+    // was left unset.
     let mut opts = LsqOptions {
+        algorithm: LsqAlgorithm::TrustRegionReflective,
         max_iter: Some(400),
-        max_fun_evals: Some(100 * n),
+        max_fun_evals: None, // filled after Algorithm is known
         ..Default::default()
     };
     let mut jac = false;
+    let mut max_fun_explicit = false;
     let Some(v) = opt else {
+        opts.max_fun_evals = Some(100 * n);
         return Ok((opts, false));
     };
     let Some(fields) = as_struct(v) else {
@@ -393,6 +418,11 @@ fn parse_lsq_opts(opt: &Option<Value>, n: usize) -> Result<(LsqOptions, bool), S
             opts.tol_g = opts.tol_fun;
         }
     }
+    if let Some(t) = fields.get("OptimalityTolerance") {
+        if !matches!(t, Value::None) && !is_empty_matrix(t) {
+            opts.tol_g = t.to_scalar().map_err(|e| ScriptError::runtime(e))?;
+        }
+    }
     if let Some(t) = fields.get("MaxIter") {
         if !matches!(t, Value::None) && !is_empty_matrix(t) {
             opts.max_iter = Some(t.to_usize().map_err(|e| ScriptError::runtime(e))?);
@@ -401,6 +431,7 @@ fn parse_lsq_opts(opt: &Option<Value>, n: usize) -> Result<(LsqOptions, bool), S
     if let Some(t) = fields.get("MaxFunEvals") {
         if !matches!(t, Value::None) && !is_empty_matrix(t) {
             opts.max_fun_evals = Some(t.to_usize().map_err(|e| ScriptError::runtime(e))?);
+            max_fun_explicit = true;
         }
     }
     if let Some(t) = fields.get("Jacobian") {
@@ -411,19 +442,30 @@ fn parse_lsq_opts(opt: &Option<Value>, n: usize) -> Result<(LsqOptions, bool), S
     if let Some(t) = fields.get("Algorithm") {
         if let Ok(s) = t.to_str() {
             let s = s.to_ascii_lowercase();
-            if s != "levenberg-marquardt" && s != "lm" && !s.is_empty() {
-                // Documented gap: trust-region-reflective not implemented.
-                if s.contains("trust") {
-                    eprintln!(
-                        "warning: lsqnonlin: Algorithm \"{s}\" not implemented — using Levenberg-Marquardt with bound projection"
-                    );
-                } else {
-                    return Err(ScriptError::runtime(format!(
-                        "lsqnonlin: unsupported Algorithm \"{s}\" (only \"levenberg-marquardt\")"
-                    )));
-                }
+            if s.is_empty() || s == "trust-region-reflective" || s == "trust-region" || s == "trr" {
+                opts.algorithm = LsqAlgorithm::TrustRegionReflective;
+            } else if s == "levenberg-marquardt" || s == "lm" {
+                opts.algorithm = LsqAlgorithm::LevenbergMarquardt;
+            } else if s == "interior-point" {
+                return Err(ScriptError::runtime(
+                    "lsqnonlin: Algorithm \"interior-point\" is not implemented \
+                     (no linear/nonlinear constraints yet); use \
+                     \"trust-region-reflective\" or \"levenberg-marquardt\""
+                        .into(),
+                ));
+            } else {
+                return Err(ScriptError::runtime(format!(
+                    "lsqnonlin: unsupported Algorithm \"{s}\" \
+                     (supported: \"trust-region-reflective\", \"levenberg-marquardt\")"
+                )));
             }
         }
+    }
+    if !max_fun_explicit {
+        opts.max_fun_evals = Some(match opts.algorithm {
+            LsqAlgorithm::TrustRegionReflective => 100 * n,
+            LsqAlgorithm::LevenbergMarquardt => 200 * n,
+        });
     }
     opts.user_jacobian = jac;
     Ok((opts, jac))
@@ -544,16 +586,51 @@ fn pack_lsq_result(
     let residual = if r.residual.is_empty() {
         Value::real_vector(ndarray::Array1::from_vec(vec![]))
     } else {
-        Value::real_vector(ndarray::Array1::from_vec(r.residual))
+        Value::real_vector(ndarray::Array1::from_vec(r.residual.clone()))
     };
     if nargout == 3 {
         return Ok(Value::Tuple(vec![x, resnorm, residual]));
     }
+    let exitflag = Value::Scalar(r.exitflag as f64);
+    if nargout == 4 {
+        return Ok(Value::Tuple(vec![x, resnorm, residual, exitflag]));
+    }
+    // output struct
+    let mut out = HashMap::new();
+    out.insert("iterations".into(), Value::Scalar(r.iterations as f64));
+    out.insert("funcCount".into(), Value::Scalar(r.func_count as f64));
+    out.insert("algorithm".into(), Value::Str(r.algorithm.into()));
+    out.insert("message".into(), Value::Str(r.message.into()));
+    let output = Value::Struct(out);
+    if nargout == 5 {
+        return Ok(Value::Tuple(vec![x, resnorm, residual, exitflag, output]));
+    }
+    // lambda.lower / lambda.upper
+    let mut lam = HashMap::new();
+    lam.insert(
+        "lower".into(),
+        Value::real_vector(ndarray::Array1::from_vec(r.lambda_lower.clone())),
+    );
+    lam.insert(
+        "upper".into(),
+        Value::real_vector(ndarray::Array1::from_vec(r.lambda_upper.clone())),
+    );
+    let lambda = Value::Struct(lam);
+    if nargout == 6 {
+        return Ok(Value::Tuple(vec![
+            x, resnorm, residual, exitflag, output, lambda,
+        ]));
+    }
+    // jacobian: m×n matrix
+    let m = r.jacobian.len();
+    let n = if m == 0 { 0 } else { r.jacobian[0].len() };
+    let jac = if m == 0 || n == 0 {
+        Value::real_matrix(Array2::zeros((0, 0)))
+    } else {
+        Value::real_matrix(Array2::from_shape_fn((m, n), |(i, j)| r.jacobian[i][j]))
+    };
     Ok(Value::Tuple(vec![
-        x,
-        resnorm,
-        residual,
-        Value::Scalar(r.exitflag as f64),
+        x, resnorm, residual, exitflag, output, lambda, jac,
     ]))
 }
 

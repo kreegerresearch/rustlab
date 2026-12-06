@@ -157,10 +157,36 @@ fn builtin_odeset(args: Vec<Value>) -> Result<Value, ScriptError> {
         let key = args[i]
             .to_str()
             .map_err(|_| ScriptError::runtime("odeset: option name must be a string".into()))?;
-        fields.insert(normalize_ode_key(&key), args[i + 1].clone());
+        let canon = normalize_ode_key(&key);
+        reject_unimplemented_ode_option(&canon)?;
+        fields.insert(canon, args[i + 1].clone());
         i += 2;
     }
     Ok(Value::Struct(fields))
+}
+
+fn reject_unimplemented_ode_option(key: &str) -> Result<(), ScriptError> {
+    const UNSUPPORTED: &[&str] = &[
+        "Mass",
+        "Jacobian",
+        "JPattern",
+        "Vectorized",
+        "NonNegative",
+        "OutputFcn",
+        "OutputSel",
+        "Stats",
+        "NormControl",
+    ];
+    let lower = key.to_ascii_lowercase();
+    for u in UNSUPPORTED {
+        if lower == u.to_ascii_lowercase() {
+            return Err(ScriptError::runtime(format!(
+                "odeset: option \"{u}\" is not implemented \
+                 (supported: RelTol, AbsTol, MaxStep, InitialStep, Refine, Events)"
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn is_ode_struct(v: &Value) -> bool {
