@@ -6638,14 +6638,23 @@ fn parse_trailing_plot_args(builtin: &str, rem: &[Value]) -> (PlotOpts, String) 
 }
 
 /// A compact MATLAB line spec: a base colour, a line style (`-`, `--`, `:`,
-/// `-.`), a marker (`o`, `.`), or a combination such as `r--` or `ko`.
+/// `-.`), a marker, or a combination such as `r--`, `ko`, or `b-o`.
 /// `:` and `-.` draw dashed — the renderers only have solid and dashed.
-/// An extended colour name (`"Gold"`) is not a line spec, so it can still
-/// be a title.
+/// Marker letters match MATLAB (`+ o * . x s d ^ v > < p h`); every backend
+/// draws them as a filled circle. An extended colour name (`"Gold"`) is not
+/// a line spec, so it can still be a title.
 struct ParsedLineSpec {
     color: Option<SeriesColor>,
     style: Option<LineStyle>,
     marker: bool,
+}
+
+/// MATLAB LineSpec marker characters (single code point each).
+fn is_line_spec_marker(s: &str) -> bool {
+    matches!(
+        s,
+        "o" | "." | "+" | "*" | "x" | "s" | "d" | "^" | "v" | ">" | "<" | "p" | "h"
+    )
 }
 
 fn parse_line_spec(s: &str) -> Option<ParsedLineSpec> {
@@ -6683,7 +6692,7 @@ fn parse_line_spec(s: &str) -> Option<ParsedLineSpec> {
     } else {
         None
     };
-    let marker = if rest == "o" || rest == "." {
+    let marker = if is_line_spec_marker(rest) {
         rest = "";
         true
     } else {
@@ -6848,10 +6857,13 @@ fn plot_multiple_pairs(args: &[Value]) -> Result<Option<()>, ScriptError> {
         for pair in pairs {
             let color = pair.color.or(opts.color);
             let style = pair.style.clone().unwrap_or_else(|| opts.style.clone());
-            // A marker with no line style is points. A spec that also names a
-            // line (`r--o`) draws the line — a series is one kind.
-            let marker = (pair.marker && pair.style.is_none())
+            // MATLAB LineSpec: marker alone (`ko`, `o`) → points; line style
+            // alone (`r--`, `-`) → line; both (`b-o`, `r--s`) → line + marks.
+            // Keyword `"marker","o"` without a LineSpec style still means
+            // points-only (one-point lines would otherwise draw nothing).
+            let marker_only = (pair.marker && pair.style.is_none())
                 || (pair.style.is_none() && !pair.marker && opts.wants_markers());
+            let line_with_markers = pair.marker && pair.style.is_some();
             let color = color.unwrap_or_else(|| fig.next_color());
             let sp = fig.current_mut();
             if !title.is_empty() && sp.title.is_empty() {
@@ -6863,13 +6875,14 @@ fn plot_multiple_pairs(args: &[Value]) -> Result<Option<()>, ScriptError> {
                 y_data: pair.y,
                 color,
                 style,
-                kind: if marker {
+                kind: if marker_only {
                     rustlab_plot::PlotKind::Scatter
                 } else {
                     rustlab_plot::PlotKind::Line
                 },
                 y_err_neg: None,
                 y_err_pos: None,
+                markers: line_with_markers,
             });
         }
     });
@@ -7115,6 +7128,7 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value, ScriptError> {
                         kind: rustlab_plot::PlotKind::Line,
                         y_err_neg: None,
                         y_err_pos: None,
+                        markers: false,
                     });
                     sp.series.push(rustlab_plot::Series {
                         label: "real".to_string(),
@@ -7125,6 +7139,7 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value, ScriptError> {
                         kind: rustlab_plot::PlotKind::Line,
                         y_err_neg: None,
                         y_err_pos: None,
+                        markers: false,
                     });
                 });
                 finish_plot(render_figure_terminal())
@@ -7568,6 +7583,7 @@ fn builtin_hline(args: Vec<Value>) -> Result<Value, ScriptError> {
                 kind: rustlab_plot::PlotKind::Line,
                 y_err_neg: None,
                 y_err_pos: None,
+                markers: false,
             });
         }
     });
@@ -14596,6 +14612,7 @@ fn builtin_bar(args: Vec<Value>) -> Result<Value, ScriptError> {
                 kind: rustlab_plot::PlotKind::Bar,
                 y_err_neg: None,
                 y_err_pos: None,
+                markers: false,
             });
         });
         finish_plot(render_figure_terminal())?;
@@ -14642,6 +14659,7 @@ fn builtin_bar(args: Vec<Value>) -> Result<Value, ScriptError> {
                     kind: rustlab_plot::PlotKind::Bar,
                     y_err_neg: None,
                     y_err_pos: None,
+                    markers: false,
                 });
             }
         });

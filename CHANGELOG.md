@@ -14,6 +14,9 @@ should re-validate against those entries when upgrading.
 - **`irr(cf)` / `[r, all] = irr(cf)`**: internal rate of return with `cf(1)` at t0 (MATLAB Financial Toolbox). Primary return is the minimum strictly positive real root with `r > -1`, else the maximum non-positive; `[r, all]` also returns every such real root. Errors when the cash flows never change sign (MATLAB returns `NaN`).
 - **Finance toolbox + examples**: `cumprod` / `npv` / `irr` are grouped under the new `finance` toolbox (`help` / `rustlab docs finance`). Worked scripts in `examples/finance/` (compound growth & CAGR, loan amortization, project NPV/IRR curve, DCF valuation, EV sensitivity heatmap) plus notebook `examples/notebooks/dcf.md`.
 
+### Fixed
+- **Combined plot LineSpecs keep line and markers.** Specs such as `"b-o"`, `"-o"`, `"r--s"`, and `"k:x"` used to drop the marker whenever a line style was also present (a series was Line XOR Scatter). They now draw both across HTML/Plotly, SVG/PNG (PDF), the terminal, and the live viewer, matching MATLAB. Marker-only (`"o"`, `"ko"`) stays points-only; line-only (`"-"`, `"r--"`) stays a plain line. Compact specs accept the full MATLAB marker alphabet; glyphs remain filled circles.
+
 ## 0.3.117
 
 ### Added

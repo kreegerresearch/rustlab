@@ -153,6 +153,7 @@ impl LivePlot for ViewerFigure {
                 x_labels: None,
                 y_err_neg: None,
                 y_err_pos: None,
+                markers: false,
             }],
         };
         let send = self.client.as_mut().unwrap().send_nowait(&msg);
@@ -898,6 +899,7 @@ pub(crate) fn smith_grid_wire(grid: crate::smith::SmithGrid) -> Vec<WireSeries> 
                 x_labels: None,
                 y_err_neg: None,
                 y_err_pos: None,
+                markers: false,
             }
         })
         .collect()
@@ -1021,6 +1023,7 @@ fn series_to_wire(
             } else {
                 None
             },
+            markers: s.markers,
         });
     }
     let bytes = panel_update_bytes(&wire);
@@ -1483,6 +1486,7 @@ mod tests {
             kind,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         }
     }
 
@@ -1571,6 +1575,7 @@ mod tests {
             kind: PlotKind::Bar,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         };
         let err = series_to_wire(&[series], &None).unwrap_err();
         let PlotError::ViewerPayloadTooLarge(msg) = err else {
@@ -1669,6 +1674,7 @@ mod tests {
             kind: PlotKind::Bar,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         });
         let rates = prior();
         let w = plot_size_warning(&fig, &rates);

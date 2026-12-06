@@ -461,6 +461,7 @@ mod tests {
             kind: rustlab_plot::PlotKind::Line,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         });
         let blocks = vec![Rendered::Code {
             source: "plot([0 1 2], [0 1 .5])".to_string(),

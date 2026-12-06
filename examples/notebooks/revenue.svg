@@ -63,15 +63,24 @@ Year
 8.0
 </text>
 <polyline fill="none" opacity="1" stroke="#CDD6F4" stroke-width="1" points="879,430 879,435 "/>
-<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="101,429 879,429 "/>
-<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="101,353 879,353 "/>
-<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="101,277 879,277 "/>
-<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="101,200 879,200 "/>
-<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="101,124 879,124 "/>
-<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="101,47 879,47 "/>
-<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="256,429 256,47 "/>
-<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="412,429 412,47 "/>
-<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="567,429 567,47 "/>
-<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="723,429 723,47 "/>
+<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="101,382 879,382 "/>
+<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="101,301 879,301 "/>
+<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="101,221 879,221 "/>
+<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="101,140 879,140 "/>
+<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="101,60 879,60 "/>
+<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="212,429 212,47 "/>
+<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="323,429 323,47 "/>
+<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="434,429 434,47 "/>
+<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="545,429 545,47 "/>
+<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="656,429 656,47 "/>
+<polyline fill="none" opacity="0.3" stroke="#9696B4" stroke-width="1" points="767,429 767,47 "/>
 <polyline fill="none" opacity="1" stroke="#1F77B4" stroke-width="2" points="101,398 212,337 323,281 434,232 545,190 656,147 767,114 879,79 "/>
+<circle cx="101" cy="398" r="4" opacity="1" fill="#1F77B4" stroke="none" stroke-width="1"/>
+<circle cx="212" cy="337" r="4" opacity="1" fill="#1F77B4" stroke="none" stroke-width="1"/>
+<circle cx="323" cy="281" r="4" opacity="1" fill="#1F77B4" stroke="none" stroke-width="1"/>
+<circle cx="434" cy="232" r="4" opacity="1" fill="#1F77B4" stroke="none" stroke-width="1"/>
+<circle cx="545" cy="190" r="4" opacity="1" fill="#1F77B4" stroke="none" stroke-width="1"/>
+<circle cx="656" cy="147" r="4" opacity="1" fill="#1F77B4" stroke="none" stroke-width="1"/>
+<circle cx="767" cy="114" r="4" opacity="1" fill="#1F77B4" stroke="none" stroke-width="1"/>
+<circle cx="879" cy="79" r="4" opacity="1" fill="#1F77B4" stroke="none" stroke-width="1"/>
 </svg>

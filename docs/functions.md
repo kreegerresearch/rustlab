@@ -3307,7 +3307,7 @@ plot(t, signal, "r--")
 ```
 
 ### `plot(x1, y1, x2, y2, ...)`
-One line series per `(x, y)` pair. A line spec may follow a pair: a base colour (`r g b c m y k w` or the matching name), a style (`-`, `--`, `:`, `-.`), a marker (`o`, `.`), or a combination such as `r--` or `bo`. `:` and `-.` draw dashed, because the renderers have solid and dashed only. A marker with no line style draws points; `r--o` draws the dashed line.
+One line series per `(x, y)` pair. A line spec may follow a pair: a base colour (`r g b c m y k w` or the matching name), a style (`-`, `--`, `:`, `-.`), a marker (MATLAB letters `+ o * . x s d ^ v > < p h`), or a combination such as `r--`, `bo`, or `b-o`. `:` and `-.` draw dashed, because the renderers have solid and dashed only. A marker with no line style draws points only; a style with a marker (`b-o`, `r--s`) draws the line and markers together (MATLAB). Marker glyphs are filled circles on every backend.
 
 `plot(y1, y2)` is one pair (y against y), not two y-only series. A dangling numeric argument (`plot(x1, y1, x2)`) is an error. A string that is not a line spec, with more numeric data after it, is an error. Extra arguments are not dropped.
 

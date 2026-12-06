@@ -849,6 +849,19 @@ where
                         }
                     }
                 }
+                // MATLAB `'-o'`: markers on top of the line.
+                if s.markers {
+                    chart
+                        .draw_series(
+                            s.x_data
+                                .iter()
+                                .copied()
+                                .zip(s.y_data.iter().copied())
+                                .filter(|&p| in_bounds(p, (x_lo, x_hi, y_lo, y_hi)))
+                                .map(|(x, y)| Circle::new((x, y), 4, rgb.filled())),
+                        )
+                        .map_err(err)?;
+                }
                 if !labelled {
                     // Nothing of the series is in view; keep its legend entry.
                     chart
@@ -1184,6 +1197,16 @@ where
                             .draw_series(LineSeries::new(run, color.stroke_width(2)))
                             .map_err(err)?;
                     }
+                }
+                if s.markers {
+                    chart
+                        .draw_series(
+                            pts.iter()
+                                .copied()
+                                .filter(|&p| in_bounds(p, bounds))
+                                .map(|p| Circle::new(p, 4, color.filled())),
+                        )
+                        .map_err(err)?;
                 }
             }
             _ => {
@@ -3243,6 +3266,60 @@ mod tests {
     }
 
     #[test]
+    fn line_with_markers_draws_circles_in_svg() {
+        // MATLAB `'-o'`: SVG must emit filled circles on top of the polyline.
+        use crate::figure::{PlotKind, Series, SeriesColor, FIGURE};
+        FIGURE.with(|f| f.borrow_mut().reset());
+        FIGURE.with(|fig| {
+            let mut fig = fig.borrow_mut();
+            fig.current_mut().series.push(Series {
+                label: String::new(),
+                x_data: vec![0.0, 1.0, 2.0, 3.0],
+                y_data: vec![0.0, 1.0, 0.0, 1.0],
+                color: SeriesColor::Blue,
+                style: LineStyle::Solid,
+                kind: PlotKind::Line,
+                y_err_neg: None,
+                y_err_pos: None,
+                markers: true,
+            });
+        });
+        let path = tmp_path("_line_markers.svg");
+        render_figure_file(&path).expect("render");
+        let svg = std::fs::read_to_string(&path).expect("read svg");
+        let n_circles = svg.matches("<circle").count();
+        assert!(
+            n_circles >= 4,
+            "expected ≥4 marker circles for 4 samples, got {n_circles}:\n{svg}"
+        );
+        assert!(
+            svg.contains("<polyline") || svg.contains("<path"),
+            "expected a line element as well as markers"
+        );
+        let _ = std::fs::remove_file(&path);
+
+        // Line-only: no per-sample circles (axis chrome may still use none).
+        FIGURE.with(|f| f.borrow_mut().reset());
+        push_xy_line(
+            vec![0.0, 1.0, 2.0, 3.0],
+            vec![0.0, 1.0, 0.0, 1.0],
+            "",
+            "",
+            None,
+            LineStyle::Solid,
+        );
+        let path2 = tmp_path("_line_only.svg");
+        render_figure_file(&path2).expect("render");
+        let svg2 = std::fs::read_to_string(&path2).expect("read");
+        let n2 = svg2.matches("<circle").count();
+        assert!(
+            n2 < n_circles,
+            "line-only should draw fewer circles than line+markers ({n2} vs {n_circles})"
+        );
+        let _ = std::fs::remove_file(&path2);
+    }
+
+    #[test]
     fn push_stem_and_render_produces_svg() {
         let path = tmp_path("_stem.svg");
         let x: Vec<f64> = (0..32).map(|i| i as f64).collect();
@@ -4964,6 +5041,7 @@ mod tests {
             kind: PlotKind::Line,
             y_err_neg: None,
             y_err_pos: None,
+            markers: false,
         });
         sp
     }
