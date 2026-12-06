@@ -5,6 +5,7 @@ pub mod finance;
 pub mod fingerprint;
 pub mod logical;
 pub mod matmul;
+pub mod robotics;
 pub mod size;
 pub mod softmax;
 pub mod sparse_eig;
