@@ -1,10 +1,14 @@
 pub mod dense_eig;
 pub mod error;
+pub mod estimation;
 pub mod factor;
 pub mod finance;
 pub mod fingerprint;
 pub mod logical;
 pub mod matmul;
+pub mod ode;
+pub mod optim;
+pub mod robotics;
 pub mod size;
 pub mod softmax;
 pub mod sparse_eig;

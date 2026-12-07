@@ -33,6 +33,49 @@ should re-validate against those entries when upgrading.
   — crate footprint, platforms, and a MATLAB `serialport`-compatible API
   sketch for Michael to decide.
 
+## 0.3.121
+
+### Added
+- **`optimset` / `optimget`**: MATLAB-style optimization option structs (`TolX` / `StepTolerance`, `TolFun` / `FunctionTolerance`, `OptimalityTolerance`, `MaxIter`, `MaxFunEvals`, `Display`, `Jacobian`, `Algorithm`). `optimset()` with no arguments returns a template; `optimset(old, 'Name', value, …)` and `optimset(old, new)` merge options; `optimget(opts, 'Name' [, default])` reads a field.
+- **`fminsearch(fun, x0 [, options])`**: Derivative-free Nelder–Mead simplex minimization. One output returns `x`; up to four outputs add `fval`, `exitflag`, and a small `output` struct (`iterations`, `funcCount`, `algorithm`, `message`). Defaults: `TolX`/`TolFun` = `1e-4`, `MaxIter`/`MaxFunEvals` = `200*n` when options are omitted.
+- **`lsqnonlin` / `lsqcurvefit`**: Nonlinear least squares with MATLAB default **`Algorithm` `"trust-region-reflective"`** (Coleman–Li scaling + reflection for bounds) and selectable `"levenberg-marquardt"` (bounds via projection). Defaults: `TolX`/`TolFun`/`OptimalityTolerance` = `1e-6`, `MaxIter` = `400`, `MaxFunEvals` = `100*n` (TRR) or `200*n` (LM). Underdetermined systems (`m < n`) auto-switch to LM. Outputs through `[x, resnorm, residual, exitflag, output, lambda, jacobian]`. `Jacobian` `'on'` requests `[F, J]` from `fun`. `"interior-point"` is not implemented.
+- **`odeset` / `ode45` / `ode23`**: Adaptive ODE integration (Dormand–Prince 5(4) and Bogacki–Shampine 3(2)) with MATLAB-like `odeset` fields (`RelTol`, `AbsTol`, `MaxStep`, `InitialStep`, `Refine`, `Events`). RHS is `@(t, y) ydot`. `[t, y] = ode45(…)` returns `t` as a column and `y` as `nt×n` (time down rows). Five outputs add event data `te`, `ye`, `ie` when `Events` is set.
+- **Examples and notebook**: `examples/math/optim_fminsearch.rlab`, `examples/math/lsqcurvefit_servo.rlab`, `examples/controls/ode45_pendulum_event.rlab`, and teaching notebook `examples/notebooks/optim_ode.md`.
+
+### Breaking / behavior changes
+- **`rk4` matches `ode45`.** The RHS is now `f(t, y)` (was `f(x, t)`), and a multi-state result is `nt×n` with time down the rows (was `n×nt` with time across columns). A 1-state result is still a length-`nt` vector.
+  - *Migration:* rewrite callbacks as `@(t, y) …` (swap argument order), and index trajectories as `Y(k, i)` / `Y(:, i)` instead of `Y(i, k)` / `Y(i, :)`.
+
+### Known MATLAB gaps (optim / ODE)
+Not implemented in 0.3.121 — callers that need them should stay on MATLAB/Octave for now:
+- **`lsqnonlin` / `lsqcurvefit`:** `Algorithm` `"interior-point"` (linear/nonlinear inequality/equality constraints beyond simple bounds).
+- **`fminsearch`:** `OutputFcn`, `PlotFcns`, and `optimoptions` object class (structs from `optimset` only).
+- **`ode45` / `ode23` / `odeset`:** `Mass`, `Jacobian` / `JPattern` / `Vectorized`, `NonNegative`, `OutputFcn`, `OutputSel`, `Stats`, `NormControl`, `ode15s`/`ode23s`/`ode23t`/`ode23tb`/`ode113`, and dense-output handles.
+
+## 0.3.120
+
+### Added
+- **Estimation toolbox** (`help` / `rustlab docs estimation`): state estimation and IMU orientation filters for scripts (e.g. biped IMU fusion).
+- **`[L, P, E] = lqe(A, G, C, Q, R[, N])`**: continuous linear-quadratic estimator (MATLAB-compatible). Dual of `lqr` via the existing CARE solver; `L` is the Kalman gain for `ẋ̂ = A x̂ + L(y − C x̂)`.
+- **`[kest, L, P] = kalman(sys, Qn, Rn[, Nn])`**: steady-state Kalman filter design from a continuous `ss` plant with noise channels in `[B G]` / `[D H]`. Continuous-time only (`ss` does not store `Ts`); noise feedthrough `H` must be zero (MATLAB continuous-time restriction). `L`/`P` match `lqe`.
+- **`kf_predict` / `kf_update`**: discrete linear Kalman predict/update steps (optional Joseph form on update).
+- **`ekf_predict` / `ekf_update`**: extended Kalman steps with function handles; analytic Jacobians or `[]` for central finite differences. Function-based API (not MATLAB `trackingEKF` System objects).
+- **`madgwick` / `mahony`**: Madgwick (2011) and Mahony (2008) AHRS step functions; gyro in rad/s; quaternion `[w; x; y; z]`; optional magnetometer. Unlike MATLAB `imufilter` / `ahrsfilter` (error-state KFs with bias / disturbance estimation), these are the published complementary / gradient-descent updates with explicit gains.
+- Examples under `examples/estimation/` and notebook `examples/notebooks/imu_tilt_estimation.md` (Madgwick / Mahony / EKF tilt comparison on synthetic IMU data).
+
+## 0.3.119
+
+### Added
+- **Robotics toolbox (MATLAB-compatible rotations / SE(3) / FK / IK).** New builtins:
+  - Angle wraps: `wrapToPi` / `wrapTo2Pi` / `wrapTo180` / `wrapTo360` (Mapping Toolbox endpoint rules).
+  - Elementary rotations: `rotx` / `roty` / `rotz` (**degrees**, Phased Array Toolbox).
+  - Quaternions as scalar-first `1×4` rows `[w x y z]`: `quaternion`, `quatnormalize`, `quatconj`, `quatmultiply`, `quatrotate` (Aerospace **passive** frame rotation), `quat2rotm` / `rotm2quat`, `eul2quat` / `quat2eul` / `eul2rotm` / `rotm2eul` (default sequence `"ZYX"`; angles radians), `slerp`.
+  - Homogeneous transforms: `trvec2tform` / `tform2trvec`, `rotm2tform` / `tform2rotm`, `tformmul`, `tforminv`.
+  - Serial FK: `fkine_dh(dh, q)` (standard DH `[a α d θ]`, `RotZ·TransZ·TransX·RotX`) and `fkine_joints(axes, offsets, q)`; optional second output is intermediate frames as a `4×4×n` Tensor3.
+  - `numjac(f, x [, step])` central-difference Jacobian; `ikine_dls(fk, target, q0, …)` damped least-squares IK (`[q, converged, iters]`).
+- Pure-Rust core in `rustlab-core/src/robotics.rs`; script wrappers in `rustlab-script/src/eval/robotics.rs` (`numjac` / `ikine_dls` evaluator-dispatched like `pcg`). New `robotics` help toolbox. Examples: `examples/robotics/`, notebook `examples/notebooks/biped_leg_ik.md`.
+
+
 ## 0.3.118
 
 ### Added

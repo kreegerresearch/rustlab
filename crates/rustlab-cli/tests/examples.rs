@@ -300,6 +300,14 @@ fn example_dcf_sensitivity() {
     run_example_ok("finance", "dcf_sensitivity");
 }
 #[test]
+fn example_robotics_rotations() {
+    run_example_ok("robotics", "rotations");
+}
+#[test]
+fn example_robotics_two_link_ik() {
+    run_example_ok("robotics", "two_link_ik");
+}
+#[test]
 fn example_random() {
     run_example_ok("math", "random");
 }

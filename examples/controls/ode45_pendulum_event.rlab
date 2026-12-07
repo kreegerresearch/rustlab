@@ -1,0 +1,28 @@
+# Ground-impact event with ode45
+#
+# State y = [height; velocity] for a ball in vacuum. Integration stops when
+# height crosses zero (direction: decreasing), the usual MATLAB event pattern
+# for foot contact / ground impact.
+
+g = 9.8;
+
+function [value, isterminal, direction] = ground_hit(t, y)
+  value = y(1);
+  isterminal = 1;
+  direction = -1;
+end
+
+ballode = @(t, y) [y(2); -g];
+y0 = [10; 0];
+opts = odeset('Events', @ground_hit, 'RelTol', 1e-6, 'AbsTol', 1e-8);
+
+[t, y, te, ye] = ode45(ballode, [0, 20], y0, opts);
+
+disp("Impact time te (analytic sqrt(2*h/g)):")
+te
+disp("Height and velocity at impact (ye):")
+ye
+
+t_impact_theory = sqrt(2 * y0(1) / g);
+disp("Analytic impact time:")
+t_impact_theory

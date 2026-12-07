@@ -1,0 +1,38 @@
+# EKF tilt estimator — 2-state [θ; ω] with accel measurement sin/cos
+
+seed(3);
+dt = 0.02;
+N = 300;
+th_true = 30 * pi / 180;
+omega_true = 0;
+
+# x = [theta; omega], constant-rate model
+f = @(x) [x(1) + dt * x(2); x(2)];
+F = [1, dt; 0, 1];
+h = @(x) [-sin(x(1)); cos(x(1))];   # body gravity x,z
+H_of = @(x) [-cos(x(1)), 0; -sin(x(1)), 0];
+
+x = [0; 0];
+P = diag([1, 1]);
+Q = diag([1e-5, 1e-4]);
+R = 0.04 * eye(2);
+
+ths = zeros(1, N);
+for k = 1:N
+  gyro_z = omega_true + 0.02 * randn();  # unused — model is kinematic
+  accel = [-sin(th_true); cos(th_true)] + 0.05 * randn(2, 1);
+  # inject mild rate noise into process via Q only
+  [x, P] = ekf_predict(x, P, f, F, Q);
+  H = H_of(x);
+  [x, P, K] = ekf_update(x, P, accel, h, H, R);
+  ths(k) = x(1);
+end
+
+t = (0:N - 1) * dt;
+figure();
+plot(t, ths * 180 / pi, "b-", t, th_true * 180 / pi * ones(1, N), "k--");
+title("EKF pitch angle (deg)");
+xlabel("time (s)");
+ylabel("θ (deg)");
+savefig("ekf_tilt.svg");
+print(ths(end) * 180 / pi)

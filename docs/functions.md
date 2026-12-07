@@ -847,6 +847,111 @@ irr([-100000, 10000, 20000, 30000, 40000, 50000])   # → ≈ 0.1201
 
 ---
 
+## Robotics
+
+MATLAB-compatible rotations, quaternions, SE(3) transforms, and serial-chain
+kinematics. Pure-Rust core: `rustlab-core/src/robotics.rs`. Worked scripts:
+`examples/robotics/`; notebook: `examples/notebooks/biped_leg_ik.md`.
+
+**Representation.** Quaternions are scalar-first `1×4` rows `[w x y z]`
+(Robotics System Toolbox / Aerospace Toolbox). Rotation matrices are `3×3`
+premultiply (`y = R*x`). Homogeneous transforms are `4×4`. Default Euler
+sequence is `"ZYX"`: angles are `[zAngle, yAngle, xAngle]` in **radians**
+(intrinsic Z-Y-X). `rotx` / `roty` / `rotz` take **degrees** (Phased Array
+Toolbox). `quatrotate` follows Aerospace **passive** frame rotation
+(`v' = q⁻¹ ⊗ [0 v] ⊗ q`, equal to `quat2rotm(q)' * v'`); for active point
+rotation use `quat2rotm(q)*v`.
+
+### `wrapToPi(lambda)` / `wrapTo2Pi(lambda)` / `wrapTo180(lon)` / `wrapTo360(lon)`
+Mapping Toolbox angle wrapping, element-wise. Endpoint rules: `±π` / `±180`
+keep their sign; positive multiples of `2π` / `360` map to the upper endpoint;
+negative multiples map to `0`.
+```
+wrapToPi([-2*pi, pi, 3*pi])     # → [0, pi, -pi]  (within float)
+wrapTo360([-180, 0, 360])       # → [180, 0, 360]
+```
+
+### `rotx(ang)` / `roty(ang)` / `rotz(ang)`
+`3×3` elementary rotations about the corresponding axis. Angle in **degrees**.
+```
+R = rotx(30);                   # Phased Array Toolbox example
+y = R * [2; -2; 4];
+```
+
+### `quaternion([w x y z])` / `quaternion(w, x, y, z)`
+Build a `1×4` quaternion row. Does not normalise — use `quatnormalize`.
+
+### `quatnormalize(q)` / `quatconj(q)` / `quatmultiply(q, r)`
+Unit-normalise, conjugate `[w −x −y −z]`, and Hamilton product (Aerospace).
+```
+quatmultiply([1 0 1 0], [1 0.5 0.5 0.75])   # → [0.5, 1.25, 1.5, 0.25]
+```
+
+### `quatrotate(q, r)`
+Passive (frame) rotate of `1×3` or `m×3` row vectors by unit quaternion `q`.
+```
+quatrotate([1 0 1 0], [1 1 1])              # → [-1, 1, 1]
+```
+
+### `quat2rotm(q)` / `rotm2quat(R)`
+Quaternion ↔ `3×3` premultiply rotation matrix (Robotics Toolbox).
+
+### `eul2quat(eul [, sequence])` / `quat2eul(q [, sequence])`
+### `eul2rotm(eul [, sequence])` / `rotm2eul(R [, sequence])`
+Euler angles (radians) ↔ quaternion / rotation matrix. Default `sequence`
+is `"ZYX"`; also `"XYZ"`, `"ZYZ"`, and other three-letter axis strings.
+```
+eul2quat([0, pi/2, 0])                      # → ≈ [0.7071, 0, 0.7071, 0]
+```
+
+### `slerp(q1, q2, t)`
+Spherical linear interpolation on the unit sphere, `t ∈ [0, 1]`, shortest arc.
+
+### `trvec2tform(t)` / `tform2trvec(T)` / `rotm2tform(R)` / `tform2rotm(T)`
+Translation vector (`1×3` or `3×1`) and rotation matrix ↔ `4×4` SE(3).
+
+### `tformmul(T1, T2, …)` / `tforminv(T)`
+Compose homogeneous transforms left-to-right (`T1*T2*…`) and invert a rigid
+motion as `[R' −R'*t; 0 0 0 1]`.
+
+### `fkine_dh(dh, q)` / `[T, Ti] = fkine_dh(dh, q)`
+Serial forward kinematics from a standard DH table. `dh` is `n×4`
+`[a, alpha, d, theta]` (radians). `q` (`n×1`) replaces `theta` for each
+revolute joint. Product per joint: `RotZ(θ)·TransZ(d)·TransX(a)·RotX(α)` —
+MATLAB `setFixedTransform(..., "dh")`. Optional `Ti` is a `4×4×n` Tensor3 of
+intermediate frames after each joint.
+```
+dh = [1 0 0 0; 1 0 0 0];
+T = fkine_dh(dh, [pi/2; 0]);
+p = tform2trvec(T);                         # → [0, 1, 0]  (approx)
+```
+
+### `fkine_joints(axes, offsets, q)` / `[T, Ti] = …`
+Serial FK from an `n×3` list of joint axes and the same-shaped body offsets.
+Each joint: rotate by `q(i)` about `axes(i,:)`, then translate by
+`offsets(i,:)` in the new frame. Handy for planar biped legs without a full
+DH table.
+
+### `numjac(f, x [, step])`
+Central-difference numerical Jacobian of a lambda / function handle
+`f: R^n → R^m`. Default step `1e-6` scaled by `1+|x_j|`. Returns `m×n`.
+```
+J = numjac(@(x) [2*x(1)+3*x(2); 4*x(1)], [1; -2]);
+```
+
+### `ikine_dls(fk, target, q0 [, damping, tol, maxit, jac_step])`
+Damped least-squares (Levenberg–Marquardt) inverse kinematics.
+`fk(q)` may return a position (`3×1`), pose features (`6×1` / length-16 flat
+`4×4`), or a `4×4` matrix (auto: length-3 target → translation only; length-6
+→ `[p; rotvec(R)]` vs identity). Defaults: `damping=0.05`, `tol=1e-8`,
+`maxit=100`, `jac_step=1e-6`. Multi-output form `[q, converged, iters]`.
+```
+fk = @(q) fkine_dh(dh, q);
+[q, ok, it] = ikine_dls(fk, [1.2; 0.9; 0], [0.3; 0.4]);
+```
+
+---
+
 ## ML / Activation Functions
 
 ### `softmax(v)` / `softmax(M)` / `softmax(M, dim)`
@@ -2335,6 +2440,62 @@ Real root of `f(x) = 0`. `f` is a lambda or a function handle and must return a 
 ```
 fzero(@(x) x^2 - 2, 1)       % √2
 fzero(@(x) cos(x), [0, 2])   % π/2
+```
+
+### `optimset()` / `optimset('Name', value, …)` / `optimset(old, …)`
+Build or update an optimization options struct for `fminsearch`, `lsqnonlin`, and `lsqcurvefit`. With no arguments, returns a template whose fields are `None`. `optimset(old, 'TolX', 1e-6, …)` overwrites pairs; `optimset(old, new)` merges a second struct (non-`None` fields from `new` win). Recognized names (case-insensitive): `TolX` / `StepTolerance`, `TolFun` / `FunctionTolerance`, `OptimalityTolerance`, `MaxIter`, `MaxFunEvals`, `Display` (`'off'`, `'iter'`, `'final'`, `'notify'`), `Jacobian` (`'on'` / `'off'`), `Algorithm` (see `lsqnonlin`).
+```
+opts = optimset('Display', 'off', 'TolFun', 1e-8);
+tol  = optimget(opts, 'TolX', 1e-4);   % default when field unset
+```
+
+### `optimget(opts, 'Name' [, default])`
+Read one field from an `optimset` struct. Missing or empty fields return `default` when provided, otherwise `None`.
+
+### `fminsearch(fun, x0 [, options])`
+Derivative-free Nelder–Mead minimization of a real scalar objective. `fun` is a lambda or function handle; `x0` is a real scalar or column vector of starting values. Without `options`, defaults are `TolX` = `TolFun` = `1e-4` and `MaxIter` = `MaxFunEvals` = `200*n` with `n = numel(x0)`.
+
+Outputs (nargout-aware): `x`; `[x, fval]`; `[x, fval, exitflag]` (`1` converged, `0` iteration/eval limit); four outputs add `output` with `iterations`, `funcCount`, `algorithm`, `message`. With `Display` `'notify'` (default when no struct is passed), a non-success message prints on stderr.
+
+**Not implemented:** `OutputFcn`, `PlotFcns`, and MATLAB's `optimoptions` object class (use `optimset` structs).
+```
+opts = optimset('Display', 'off');
+rosen = @(x) (1 - x(1))^2 + 100 * (x(2) - x(1)^2)^2;
+[x, fval] = fminsearch(rosen, [-1.2; 1], opts);
+```
+
+### `lsqnonlin(fun, x0 [, lb, ub [, options]])`
+Nonlinear least squares: minimize `‖F(x)‖²` where `fun` returns a real residual vector `F`. `x0` is a column of parameters; `lb`/`ub` are optional bound vectors (empty `[]` skips a side). Options come from `optimset`; defaults match MATLAB: `TolX` / `TolFun` / `OptimalityTolerance` = `1e-6`, `MaxIter` = `400`, `MaxFunEvals` = `100*n` (TRR) or `200*n` (LM), and `Jacobian` `'off'` (forward finite differences). With `Jacobian` `'on'`, `fun` must return `[F, J]` with `J` an `m×n` real Jacobian.
+
+**Algorithms** (`optimset('Algorithm', …)`):
+- `"trust-region-reflective"` (**default**) — Coleman–Li interior reflective Newton with true bound handling (scaling + reflection, not clamping). Requires `m ≥ n`; underdetermined problems auto-switch to LM (MATLAB behaviour).
+- `"levenberg-marquardt"` — damped Gauss–Newton; `lb`/`ub` are enforced by projection after each trial step (MATLAB's LM path does not use reflection).
+- `"interior-point"` — not implemented (needs linear/nonlinear constraints).
+
+Outputs (nargout-aware, MATLAB order): `x`; `[x, resnorm]`; `[x, resnorm, residual]`; four outputs add `exitflag` (`1` first-order optimality, `2` step small, `3` residual change small, `4` search direction small, `0` budget, `-2` infeasible bounds); five add `output` (`iterations`, `funcCount`, `algorithm`, `message`); six add `lambda` with `.lower` / `.upper`; seven add the final `jacobian`.
+
+### `lsqcurvefit(fun, x0, xdata, ydata [, lb, ub [, options]])`
+Fit model `fun(p, xdata)` to data: internally minimizes `fun(p, xdata) - ydata` with the same engine and options as `lsqnonlin`. `xdata` and `ydata` are real vectors of equal length. With `Jacobian` `'on'`, `fun` returns `[fvals, J]` where `fvals` is the model evaluated at every `xdata` point and `J` is `length(xdata)×n`.
+```
+t = linspace(0, 2, 40);
+y = 1.2 * (1 - exp(-t / 0.35));   % noise-free demo data
+model = @(p, tau) p(1) * (1 - exp(-tau / p(2)));
+p = lsqcurvefit(model, [0.5; 0.1], t, y, optimset('Display', 'off'));
+```
+
+### `odeset()` / `odeset('Name', value, …)` / `odeset(old, …)`
+Options struct for `ode45` / `ode23`. Fields: `RelTol` (default `1e-3`), `AbsTol` (scalar or length-`n` vector, default `1e-6`), `MaxStep`, `InitialStep`, `Refine` (output density; `ode45` defaults to refine 4 when unset), and `Events` (lambda or function handle). Event functions return `[value, isterminal, direction]` vectors of equal length, or a single `value` vector (non-terminal, all directions). `value` crossing zero triggers an event; `isterminal` `1` stops integration; `direction` is `-1`, `0`, or `+1` to filter crossings.
+
+**Not implemented** (error if set): `Mass`, `Jacobian` / `JPattern` / `Vectorized`, `NonNegative`, `OutputFcn`, `OutputSel`, `Stats`, `NormControl`. Stiff solvers (`ode15s`, …) are not shipped.
+
+### `ode45(odefun, tspan, y0 [, options])` / `ode23(…)`
+Adaptive explicit Runge–Kutta integration. `odefun` is `@(t, y)` returning the state derivative as a real vector matching `y0`. `tspan` is a vector with at least two endpoints; more than two points fixes the output times (interpolated). `y0` is a scalar or vector. Two outputs: `[t, y]` with `t` length `nt` and `y` an `nt×n` matrix (row `k` is the state at `t(k)`). Five outputs add `[t, y, te, ye, ie]` when events fire.
+
+Defaults when `options` is omitted: `RelTol` = `1e-3`, `AbsTol` = `1e-6`. `ode45` uses Dormand–Prince 5(4); `ode23` uses Bogacki–Shampine 3(2) (coarser, faster).
+```
+[t, y] = ode45(@(t, y) -y, [0, 5], 1);
+opts = odeset('RelTol', 1e-6, 'Events', @ground_hit);
+[t, y, te, ye] = ode45(@fall, [0, 10], [10; 0], opts);
 ```
 
 ### `fliplr(A)`
@@ -4218,6 +4379,94 @@ A = [1, Ts; 0, 1]; B = [0.5*Ts^2; Ts];
 Algorithm: absorb `N`, then symplectic eigendecomposition when `A` is
 invertible; value iteration otherwise. Shared with `dare`.
 
+### `[L, P, E] = lqe(A, G, C, Q, R[, N])`
+
+Continuous-time linear-quadratic estimator (MATLAB-compatible). Dual of
+`lqr` via the same CARE solver.
+
+- Plant: `ẋ = A x + … + G w`, `y = C x + v`
+- `Q = E[w w']` (`nw×nw`), `R = E[v v']` (`ny×ny`, positive definite)
+- `N = E[w v']` optional (`nw×ny`)
+- `L` — gain for `ẋ̂ = A x̂ + L (y − C x̂)`
+- `P` — steady-state error covariance (CARE solution)
+- `E` — `eig(A − L C)`
+
+```
+A = [0, 1; 1, 0]; G = [1; 1]; C = [1, 0];
+[L, P, E] = lqe(A, G, C, 1, 1)
+% analytic: L = (1+sqrt(2)) * [1; 1]
+```
+
+Equivalence: `[K, S] = lqr(A', C', G*Q*G', R[, G*N]); L = K'; P = S`.
+
+### `[kest, L, P] = kalman(sys, Qn, Rn[, Nn])`
+
+Steady-state Kalman filter design from a continuous `ss` plant
+(MATLAB Control System Toolbox). Build `sys = ss(A, [B G], C, [D H])`
+so the last `size(Qn,1)` inputs are process-noise channels.
+
+- Returns estimator `kest` with inputs `[u; y]` and outputs `[ŷ; x̂]`
+- `L`, `P` match `lqe(A, G, C, Qn, Rn[, Nn])`
+- Continuous-time only (rustlab `ss` does not store `Ts`)
+- Noise feedthrough `H` must be zero (MATLAB continuous-time restriction)
+
+```
+sys = ss(A, [B, G], C, zeros(1, 2));
+[kest, L, P] = kalman(sys, 1, 0.1)
+```
+
+### `[x, P] = kf_predict(x, P, A, Q)` / `kf_predict(x, P, A, B, u, Q)`
+
+Discrete-time linear Kalman **predict** step: `x⁻ = A x + B u`,
+`P⁻ = A P A' + Q`.
+
+### `[x, P, K] = kf_update(x, P, y, C, R[, "joseph"])`
+
+Discrete-time linear Kalman **update**: `K = P C'(C P C' + R)⁻¹`,
+`x⁺ = x + K(y − C x)`, `P⁺ = (I − K C) P` (or Joseph form).
+
+```
+[x, P] = kf_predict(x, P, A, Q);
+[x, P, K] = kf_update(x, P, y, C, R);
+```
+
+### `[x, P] = ekf_predict(x, P, f, F, Q)` / with `u`
+
+### `[x, P, K] = ekf_update(x, P, y, h, H, R)`
+
+Extended Kalman filter steps. `f` / `h` are lambdas or function handles;
+`F` / `H` are analytic Jacobians, or `[]` for central finite differences
+(`ε = 1e-6 · max(1, |xᵢ|)`).
+
+**Why not MATLAB `trackingEKF`?** Those System objects carry multi-object
+tracking, gating, and measurement models. For biped IMU scripts a
+function-based one-step API is enough and stays easy to read.
+
+```
+f = @(x) x + dt * sin(x);
+[x, P] = ekf_predict(x, P, f, [], Q);          % numerical F
+[x, P, K] = ekf_update(x, P, y, @(x) x^3, [], R);
+```
+
+### `q = madgwick(q, gyro, accel[, mag], beta, dt)`
+
+### `[q, eInt] = mahony(q, gyro, accel[, mag], kp, ki, dt[, eInt])`
+
+Madgwick (2011) and Mahony (2008) orientation filters. Gyro in **rad/s**;
+`q` is `[w; x; y; z]`. Accel / mag are direction vectors (normalised
+internally). Near-zero accel (or mag) skips that correction for the sample.
+
+**Versus MATLAB `imufilter` / `ahrsfilter`:** those are tunable error-state
+Kalman filters that also estimate gyro bias, linear acceleration, and
+(for `ahrsfilter`) magnetic disturbance. These builtins implement the
+published complementary / gradient-descent steps with explicit gains
+(`beta` or `kp`/`ki`) and no bias state unless you wrap them.
+
+```
+q = madgwick([1;0;0;0], gyro, accel, 0.1, 0.01);
+[q, eInt] = mahony(q, gyro, accel, 2.0, 0.01, 0.01, eInt);
+```
+
 ### `rlocus(G)`
 
 Root locus — plot closed-loop pole trajectories as loop gain K sweeps 0 → ∞.
@@ -5486,23 +5735,25 @@ feval("sin", pi/2)    # → 1.0
 feval("fir_lowpass", 32, 1000.0, 44100.0, "hann")
 ```
 
-### `rk4(f, x0, t)`
-Fixed-step 4th-order Runge-Kutta ODE integrator. Solves dx/dt = f(x, t) from `t(1)` to `t(end)`.
+### `rk4(f, y0, t)`
+Fixed-step 4th-order Runge-Kutta ODE integrator. Solves `dy/dt = f(t, y)` from `t(1)` to `t(end)`.
+The RHS calling convention and `nt×n` output layout match `ode45` (breaking change in 0.3.121:
+previously `f(x, t)` with an `n×nt` result).
 
 | Argument | Type | Description |
 |---|---|---|
-| `f` | callable | Dynamics function `f(x, t)` → x_dot; accepts lambda, handle, or user function |
-| `x0` | scalar or vector | Initial state |
+| `f` | callable | Dynamics function `f(t, y)` → ydot; accepts lambda, handle, or user function |
+| `y0` | scalar or vector | Initial state |
 | `t` | vector | Time points (at least 2); step size = `t(i+1) - t(i)` |
 
-Returns an `nx × nt` matrix where each column is the state at the corresponding time point.
+Returns a length-`nt` vector for a 1-state system, otherwise an `nt × n` matrix where each **row** is the state at the corresponding time point (same layout as `ode45`).
 ```
-# Scalar ODE: dx/dt = -x
-X = rk4(@(x, t) -x, 1.0, linspace(0, 5, 100))
+# Scalar ODE: dy/dt = -y
+Y = rk4(@(t, y) -y, 1.0, linspace(0, 5, 100))
 
 # 2D system: harmonic oscillator
-f = @(x, t) [x(2); -x(1)]
-X = rk4(f, [1; 0], linspace(0, 10, 200))
+f = @(t, y) [y(2); -y(1)]
+Y = rk4(f, [1; 0], linspace(0, 10, 200))   % size(Y) == [200, 2]
 ```
 
 ---

@@ -235,6 +235,37 @@ impl BuiltinRegistry {
         r.register("cumprod", builtin_cumprod);
         r.register("npv", builtin_npv);
         r.register_nargout("irr", builtin_irr_nargout);
+        // Robotics / rotations / SE(3) / FK / IK
+        r.register("wrapToPi", super::robotics::builtin_wrap_to_pi);
+        r.register("wrapTo2Pi", super::robotics::builtin_wrap_to_2pi);
+        r.register("wrapTo180", super::robotics::builtin_wrap_to_180);
+        r.register("wrapTo360", super::robotics::builtin_wrap_to_360);
+        r.register("rotx", super::robotics::builtin_rotx);
+        r.register("roty", super::robotics::builtin_roty);
+        r.register("rotz", super::robotics::builtin_rotz);
+        r.register("quaternion", super::robotics::builtin_quaternion);
+        r.register("quatnormalize", super::robotics::builtin_quatnormalize);
+        r.register("quatconj", super::robotics::builtin_quatconj);
+        r.register("quatmultiply", super::robotics::builtin_quatmultiply);
+        r.register("quatrotate", super::robotics::builtin_quatrotate);
+        r.register("quat2rotm", super::robotics::builtin_quat2rotm);
+        r.register("rotm2quat", super::robotics::builtin_rotm2quat);
+        r.register("eul2quat", super::robotics::builtin_eul2quat);
+        r.register("quat2eul", super::robotics::builtin_quat2eul);
+        r.register("eul2rotm", super::robotics::builtin_eul2rotm);
+        r.register("rotm2eul", super::robotics::builtin_rotm2eul);
+        r.register("slerp", super::robotics::builtin_slerp);
+        r.register("trvec2tform", super::robotics::builtin_trvec2tform);
+        r.register("tform2trvec", super::robotics::builtin_tform2trvec);
+        r.register("rotm2tform", super::robotics::builtin_rotm2tform);
+        r.register("tform2rotm", super::robotics::builtin_tform2rotm);
+        r.register("tformmul", super::robotics::builtin_tformmul);
+        r.register("tforminv", super::robotics::builtin_tforminv);
+        r.register_nargout("fkine_dh", super::robotics::builtin_fkine_dh);
+        r.register_nargout("fkine_joints", super::robotics::builtin_fkine_joints);
+        // Evaluator intercepts these (lambda args); stubs keep the names registered.
+        r.register("numjac", super::robotics::builtin_numjac_unreachable);
+        r.register_nargout("ikine_dls", super::robotics::builtin_ikine_dls_unreachable);
         r.register("argmin", builtin_argmin);
         r.register("argmax", builtin_argmax);
         r.register_nargout("sort", builtin_sort_nargout);
@@ -384,6 +415,17 @@ impl BuiltinRegistry {
         // Optimal control (Phase 5)
         r.register_nargout("lqr", builtin_lqr);
         r.register_nargout("dlqr", builtin_dlqr);
+        // State estimation (steady-state design + step filters)
+        r.register_nargout("lqe", builtin_lqe);
+        r.register_nargout("kalman", builtin_kalman);
+        r.register("kf_predict", builtin_kf_predict_wrap);
+        r.register("kf_update", builtin_kf_update_wrap);
+        r.register("madgwick", super::estimation::builtin_madgwick);
+        r.register_nargout("mahony", super::estimation::builtin_mahony);
+        // Registered so `@ekf_*` / purity / docs see the names; dispatch is
+        // intercepted on the evaluator (function handles), like `pcg`.
+        r.register("ekf_predict", builtin_ekf_registry_stub);
+        r.register("ekf_update", builtin_ekf_registry_stub);
         r.register("rlocus", builtin_rlocus);
         // Controls bootcamp
         r.register("logspace", builtin_logspace);
@@ -7348,9 +7390,7 @@ fn builtin_errorbar(args: Vec<Value>) -> Result<Value, ScriptError> {
     };
 
     if y.is_empty() {
-        return Err(ScriptError::type_err(
-            "errorbar: empty data".to_string(),
-        ));
+        return Err(ScriptError::type_err("errorbar: empty data".to_string()));
     }
 
     push_xy_errorbar(x, y, neg, pos, &label, &title, opts.color, style);
@@ -13818,6 +13858,280 @@ fn builtin_dlqr(args: Vec<Value>, nargout: usize) -> Result<Value, ScriptError> 
     let (k, s) = dlqr_gain_and_cost(&a, &b, &q, &r, n.as_ref(), "dlqr")?;
     let p = closed_loop_eigs(&a, &b, &k, "dlqr")?;
     pack_lqr_outputs(k, s, p, nargout)
+}
+
+fn builtin_kf_predict_wrap(args: Vec<Value>) -> Result<Value, ScriptError> {
+    super::estimation::builtin_kf_predict(args)
+}
+
+fn builtin_kf_update_wrap(args: Vec<Value>) -> Result<Value, ScriptError> {
+    super::estimation::builtin_kf_update(args)
+}
+
+fn builtin_ekf_registry_stub(_args: Vec<Value>) -> Result<Value, ScriptError> {
+    Err(ScriptError::runtime(
+        "ekf_predict/ekf_update must be dispatched by the evaluator".into(),
+    ))
+}
+
+/// `[L, P, E] = lqe(A, G, C, Q, R[, N])` — continuous linear-quadratic estimator.
+///
+/// Dual of `lqr`: process noise enters through `G` with `E[ww'] = Q`,
+/// measurement noise `E[vv'] = R`, optional cross `E[wv'] = N`. Gain
+/// convention `ẋ̂ = A x̂ + L (y − C x̂)`. Reuses CARE via `lqr(A', C', …)`.
+fn builtin_lqe(args: Vec<Value>, nargout: usize) -> Result<Value, ScriptError> {
+    check_args_range("lqe", &args, 5, 6)?;
+    let a = to_cmatrix_arg(&args[0], "lqe", "A")?;
+    let g = to_cmatrix_arg(&args[1], "lqe", "G")?;
+    let c = to_cmatrix_arg_row(&args[2], "lqe", "C")?;
+    let q = to_cmatrix_arg(&args[3], "lqe", "Q")?;
+    let r = to_cmatrix_arg(&args[4], "lqe", "R")?;
+    let n_wv = if args.len() == 6 {
+        Some(to_cmatrix_arg(&args[5], "lqe", "N")?)
+    } else {
+        None
+    };
+    let (l, p, e) = lqe_gain(&a, &g, &c, &q, &r, n_wv.as_ref())?;
+    if nargout <= 1 {
+        Ok(Value::Matrix(l.into()))
+    } else {
+        Ok(Value::Tuple(vec![
+            Value::Matrix(l.into()),
+            Value::Matrix(p.into()),
+            Value::Vector(e.into()),
+        ]))
+    }
+}
+
+/// `[kest, L, P] = kalman(sys, Qn, Rn[, Nn])` — continuous steady-state Kalman
+/// filter design. `sys` is `ss(A, [B G], C, [D H])`; the last `size(Qn,1)`
+/// inputs are process-noise channels. Returns estimator `kest` with inputs
+/// `[u; y]` and outputs `[ŷ; x̂]`. Discrete-time `sys` is not supported
+/// (rustlab `ss` does not store `Ts`). Direct feedthrough of noise `H` must
+/// be zero in continuous time (MATLAB restriction).
+fn builtin_kalman(args: Vec<Value>, nargout: usize) -> Result<Value, ScriptError> {
+    check_args_range("kalman", &args, 3, 4)?;
+    let Value::StateSpace { a, b, c, d } = &args[0] else {
+        return Err(ScriptError::type_err(format!(
+            "kalman: first argument must be a state-space system, got {}",
+            args[0].type_name()
+        )));
+    };
+    let qn = to_cmatrix_arg(&args[1], "kalman", "Qn")?;
+    let rn = to_cmatrix_arg(&args[2], "kalman", "Rn")?;
+    let nn = if args.len() == 4 {
+        Some(to_cmatrix_arg(&args[3], "kalman", "Nn")?)
+    } else {
+        None
+    };
+
+    let a = (**a).clone();
+    let b_full = (**b).clone();
+    let c = (**c).clone();
+    let d_full = (**d).clone();
+    let n = a.nrows();
+    let nw = qn.nrows();
+    if qn.ncols() != nw {
+        return Err(ScriptError::type_err(
+            "kalman: Qn must be square (process-noise covariance)".into(),
+        ));
+    }
+    let ny = c.nrows();
+    if rn.nrows() != ny || rn.ncols() != ny {
+        return Err(ScriptError::type_err(format!(
+            "kalman: Rn must be {ny}×{ny} (measurement-noise covariance)"
+        )));
+    }
+    let n_inputs = b_full.ncols();
+    if n_inputs < nw {
+        return Err(ScriptError::type_err(format!(
+            "kalman: sys has {n_inputs} inputs but Qn implies {nw} process-noise inputs"
+        )));
+    }
+    let nu = n_inputs - nw;
+    // Split B = [Bu G], D = [Du H]
+    let mut bu: CMatrix = Array2::zeros((n, nu));
+    let mut g: CMatrix = Array2::zeros((n, nw));
+    for i in 0..n {
+        for j in 0..nu {
+            bu[[i, j]] = b_full[[i, j]];
+        }
+        for j in 0..nw {
+            g[[i, j]] = b_full[[i, nu + j]];
+        }
+    }
+    let mut du: CMatrix = Array2::zeros((ny, nu));
+    let mut h: CMatrix = Array2::zeros((ny, nw));
+    for i in 0..ny {
+        for j in 0..nu {
+            du[[i, j]] = d_full[[i, j]];
+        }
+        for j in 0..nw {
+            h[[i, j]] = d_full[[i, nu + j]];
+        }
+    }
+    // Continuous-time MATLAB: H must be zero.
+    for i in 0..ny {
+        for j in 0..nw {
+            if h[[i, j]].norm() > 1e-14 {
+                return Err(ScriptError::runtime(
+                    "kalman: continuous-time plants with nonzero noise feedthrough H \
+                     are not supported (MATLAB requires H = 0)"
+                        .into(),
+                ));
+            }
+        }
+    }
+    if let Some(ref nnv) = nn {
+        if nnv.nrows() != nw || nnv.ncols() != ny {
+            return Err(ScriptError::type_err(format!(
+                "kalman: Nn must be {nw}×{ny} (E[w v']), got {}×{}",
+                nnv.nrows(),
+                nnv.ncols()
+            )));
+        }
+    }
+
+    let (l, p, _e) = lqe_gain(&a, &g, &c, &qn, &rn, nn.as_ref())?;
+
+    // kest: ẋ̂ = (A−LC) x̂ + [Bu−L Du, L] [u; y]
+    //       [ŷ; x̂] = [C; I] x̂ + [Du, 0; 0, 0] [u; y]
+    let lc = mat_mul_cx(&l, &c);
+    let mut a_e = a.clone();
+    for i in 0..n {
+        for j in 0..n {
+            a_e[[i, j]] -= lc[[i, j]];
+        }
+    }
+    let n_in_e = nu + ny;
+    let mut b_e: CMatrix = Array2::zeros((n, n_in_e));
+    if nu > 0 {
+        let ldu = mat_mul_cx(&l, &du);
+        for i in 0..n {
+            for j in 0..nu {
+                b_e[[i, j]] = bu[[i, j]] - ldu[[i, j]];
+            }
+        }
+    }
+    for i in 0..n {
+        for j in 0..ny {
+            b_e[[i, nu + j]] = l[[i, j]];
+        }
+    }
+    let mut c_e: CMatrix = Array2::zeros((ny + n, n));
+    for i in 0..ny {
+        for j in 0..n {
+            c_e[[i, j]] = c[[i, j]];
+        }
+    }
+    for i in 0..n {
+        c_e[[ny + i, i]] = Complex::new(1.0, 0.0);
+    }
+    let mut d_e: CMatrix = Array2::zeros((ny + n, n_in_e));
+    for i in 0..ny {
+        for j in 0..nu {
+            d_e[[i, j]] = du[[i, j]];
+        }
+    }
+    let kest = Value::StateSpace {
+        a: Box::new(a_e),
+        b: Box::new(b_e),
+        c: Box::new(c_e),
+        d: Box::new(d_e),
+    };
+    if nargout <= 1 {
+        Ok(kest)
+    } else {
+        Ok(Value::Tuple(vec![
+            kest,
+            Value::Matrix(l.into()),
+            Value::Matrix(p.into()),
+        ]))
+    }
+}
+
+/// Continuous LQE via dual LQR / CARE.
+fn lqe_gain(
+    a: &CMatrix,
+    g: &CMatrix,
+    c: &CMatrix,
+    q: &CMatrix,
+    r: &CMatrix,
+    n_wv: Option<&CMatrix>,
+) -> Result<(CMatrix, CMatrix, rustlab_core::CVector), ScriptError> {
+    let n = a.nrows();
+    if a.ncols() != n {
+        return Err(ScriptError::type_err("lqe: A must be square".into()));
+    }
+    if g.nrows() != n {
+        return Err(ScriptError::type_err(format!(
+            "lqe: G has {} rows but A is {n}×{n}",
+            g.nrows()
+        )));
+    }
+    let nw = g.ncols();
+    if c.ncols() != n {
+        return Err(ScriptError::type_err(format!(
+            "lqe: C has {} columns but A is {n}×{n}",
+            c.ncols()
+        )));
+    }
+    let ny = c.nrows();
+    if q.nrows() != nw || q.ncols() != nw {
+        return Err(ScriptError::type_err(format!(
+            "lqe: Q must be {nw}×{nw} (process-noise covariance), got {}×{}",
+            q.nrows(),
+            q.ncols()
+        )));
+    }
+    if r.nrows() != ny || r.ncols() != ny {
+        return Err(ScriptError::type_err(format!(
+            "lqe: R must be {ny}×{ny} (measurement-noise covariance), got {}×{}",
+            r.nrows(),
+            r.ncols()
+        )));
+    }
+    require_positive_definite(r, "lqe")?;
+    if let Some(nn) = n_wv {
+        if nn.nrows() != nw || nn.ncols() != ny {
+            return Err(ScriptError::type_err(format!(
+                "lqe: N must be {nw}×{ny} (E[w v']), got {}×{}",
+                nn.nrows(),
+                nn.ncols()
+            )));
+        }
+    }
+
+    // Dual LQR: Qw = G Q G', N_cross = G N (n×ny), then K = lqr(A', C', Qw, R, N_cross), L = K'
+    let gt: CMatrix = g.t().mapv(|z| z.conj()).to_owned();
+    let gq = mat_mul_cx(g, q);
+    let qw = mat_mul_cx(&gq, &gt);
+    let n_cross = n_wv.map(|nn| mat_mul_cx(g, nn));
+    let at: CMatrix = a.t().mapv(|z| z.conj()).to_owned();
+    let ct: CMatrix = c.t().mapv(|z| z.conj()).to_owned();
+    let (k, p) = lqr_gain_and_cost(&at, &ct, &qw, r, n_cross.as_ref(), "lqe")?;
+    let l: CMatrix = k.t().mapv(|z| z.conj()).to_owned();
+    // E = eig(A − L C)
+    let e = closed_loop_eigs_observer(a, &l, c, "lqe")?;
+    Ok((l, p, e))
+}
+
+fn closed_loop_eigs_observer(
+    a: &CMatrix,
+    l: &CMatrix,
+    c: &CMatrix,
+    name: &str,
+) -> Result<rustlab_core::CVector, ScriptError> {
+    let lc = mat_mul_cx(l, c);
+    let mut a_cl = a.clone();
+    for i in 0..a.nrows() {
+        for j in 0..a.ncols() {
+            a_cl[[i, j]] -= lc[[i, j]];
+        }
+    }
+    let cl = rustlab_core::dense_eig::eigenvalues(&a_cl)
+        .map_err(|e| ScriptError::type_err(format!("{name}: estimator eig failed: {e}")))?;
+    Ok(Array1::from_vec(cl))
 }
 
 fn pack_lqr_outputs(
