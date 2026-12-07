@@ -212,8 +212,8 @@ f_freq = fftfreq(8, 8.0)
 save("out2_fftfreq.csv", f_freq)
 
 # ── Controls / ODE ────────────────────────────────────────────────────────────
-# rk4: dx/dt = -x, x(0)=1, integrate to t=1 with 11 steps
-f_decay = @(x, t) -x
+# rk4: dy/dt = -y, y(0)=1, integrate to t=1 with 11 steps (f(t,y) convention)
+f_decay = @(t, y) -y
 t_rk4 = linspace(0.0, 1.0, 11)
 x_rk4 = rk4(f_decay, 1.0, t_rk4)
 save("out2_rk4_traj.csv", x_rk4)

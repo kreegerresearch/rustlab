@@ -82,7 +82,12 @@ Look up builtins from the shell: `rustlab docs <name>` (detail), `rustlab docs d
 | `profile_report()` | Print profiling table to stderr immediately |
 | `cache enable [path]` | Persistent function-result cache (~1 ms hit path; survives `notebook render`, REPL restart, CI). Off unless the host opts in: `rustlab run --cache` / `rustlab repl --cache` / `rustlab-notebook render --cache` / `watch --cache`, or `[cache] enabled = true`. `--no-cache` forces it off. With the default, `cache enable` prints `cache: disabled` and does not create `.rustlab/cache.db`. Full grammar: `cache enable "p.rcache"`, `cache off`, `cache add file <p>`, `cache add function f1, f2`, `cache remove function f`, `cache status`, `cache list [limit=N]`, `cache clear`, `cache prune older="30d" max_size=N`. See `docs/functions.md` § "Persistent Function Cache". `cache` is a soft keyword: it starts a cache statement only when followed by a subcommand or path, so `cache = 5` and `function [y, cache] = f(x)` still work. |
 | `logspace(a, b, n)` | n log-spaced points from 10^a to 10^b |
-| `rk4(f, x0, t)` | Fixed-step 4th-order Runge-Kutta; f(x,t)→x_dot |
+| `rk4(f, y0, t)` | Fixed-step RK4; `f(t,y)`→ydot; `nt×n` like `ode45` |
+| `odeset(...)` / `ode45(odefun, tspan, y0 [, opts])` / `ode23(...)` | Adaptive RK ODE solve; `@(t,y)` RHS; `[t,y]` with `y` as `nt×n`; optional `Events` → `te, ye, ie` |
+| `optimset` / `optimget` | Optimization option struct for `fminsearch` / `lsq*` |
+| `fminsearch(fun, x0 [, opts])` | Nelder–Mead derivative-free minimization; multi-output `fval`, `exitflag`, `output` |
+| `lsqnonlin(fun, x0 [, lb, ub [, opts]])` | Nonlinear least squares; default Algorithm `"trust-region-reflective"` (Coleman–Li), optional `"levenberg-marquardt"` |
+| `lsqcurvefit(fun, x0, xdata, ydata [, lb, ub [, opts]])` | Fit `fun(p,xdata)` to `ydata` (same backends as `lsqnonlin`) |
 | `lyap(A, Q)` | Solve Lyapunov equation A*X + X*A' + Q = 0 |
 | `gram(A, B, "c"/"o")` | Controllability or observability Gramian |
 | `care(A, B, Q, R)` | Continuous Algebraic Riccati Equation → P |

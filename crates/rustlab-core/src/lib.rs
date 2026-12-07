@@ -6,6 +6,8 @@ pub mod finance;
 pub mod fingerprint;
 pub mod logical;
 pub mod matmul;
+pub mod ode;
+pub mod optim;
 pub mod robotics;
 pub mod size;
 pub mod softmax;

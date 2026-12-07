@@ -830,6 +830,8 @@ The `examples/` directory contains annotated scripts demonstrating common workfl
 | `examples/dsp/upfirdn.rlab` | Polyphase interpolation, decimation, and rational rate conversion |
 | `examples/dsp/fixed_point.rlab` | Fixed-point quantization and SNR bitwidth study |
 | `examples/math/ml_activations.rlab` | ML activation functions: softmax, relu, gelu, layernorm |
+| `examples/math/optim_fminsearch.rlab` | `fminsearch` on the Rosenbrock function |
+| `examples/math/lsqcurvefit_servo.rlab` | Servo step-response fit with `lsqcurvefit` |
 
 ### Control systems (`examples/controls/`)
 
@@ -846,6 +848,7 @@ The `examples/` directory contains annotated scripts demonstrating common workfl
 | `examples/controls/root_locus.rlab` | Root locus plotting |
 | `examples/controls/linear_algebra.rlab` | Lyapunov, Gramians, SVD |
 | `examples/controls/ode.rlab` | ODE integration with rk4 |
+| `examples/controls/ode45_pendulum_event.rlab` | `ode45` with a ground-impact event |
 | `examples/controls/design.rlab` | CARE, DARE, pole placement |
 
 Run any example with:

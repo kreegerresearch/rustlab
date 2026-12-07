@@ -37,11 +37,11 @@ Closed-loop response from $x(0) = [1; 0]$ via RK4:
 
 ```rustlab
 A_cl = A - B * K;
-f = @(x, t) A_cl * x;
+f = @(t, y) A_cl * y;
 t = linspace(0, 6, 301);
-X = rk4(f, [1; 0], t);
-x1 = X(1, :);
-x2 = X(2, :);
+Y = rk4(f, [1; 0], t);   # nt×2, same layout as ode45
+x1 = Y(:, 1);
+x2 = Y(:, 2);
 u = -(K(1) * x1 + K(2) * x2);
 
 figure()

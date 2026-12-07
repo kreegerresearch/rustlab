@@ -1478,7 +1478,9 @@ primary     = NUMBER | STRING | IDENT
 | `profile` | `profile(fn1, ...)` / `profile()` | Enable selective (or all-function) call profiling in-script |
 | `profile_report` | `profile_report()` | Print profiling table to stderr immediately |
 | `logspace` | `logspace(a, b, n)` | n log-spaced points from 10^a to 10^b |
-| `rk4` | `rk4(f, x0, t)` | Fixed-step 4th-order Runge-Kutta; f(x,t)→x_dot; returns vector (1-state) or n×T matrix |
+| `rk4` | `rk4(f, y0, t)` | Fixed-step RK4; `f(t,y)`→ydot (same as `ode45`); returns vector (1-state) or `nt×n` matrix |
+| `odeset` | `odeset(...)` | Options for `ode45`/`ode23` (`RelTol`, `AbsTol`, `MaxStep`, `InitialStep`, `Refine`, `Events`). |
+| `ode45` / `ode23` | `[t, y] = ode45(odefun, tspan, y0 [, options])` | Adaptive RK (`@(t,y)` RHS); `y` is `nt×n`; five outputs add event times `te`, states `ye`, indices `ie`. |
 | `lyap` | `lyap(A, Q)` | Solve A*X + X*A' + Q = 0 (Kronecker vectorization; n≤50 practical) |
 | `gram` | `gram(A, B, "c")` / `gram(A, C, "o")` | Controllability or observability Gramian via lyap |
 | `lqr` | `[K,S,P] = lqr(A,B,Q,R[,N])` / `lqr(sys,Q,R[,N])` | Continuous LQR; u = −Kx; S solves CARE; P = eig(A−BK). Hamiltonian stable subspace |
@@ -1530,6 +1532,10 @@ primary     = NUMBER | STRING | IDENT
 | `orth` | `orth(A)` | Orthonormal column space from the same SVD cutoff. |
 | `pinv` | `pinv(A)` / `pinv(A, tol)` | Moore-Penrose pseudoinverse (`n×m`). Reciprocals only for `σ > tol`. Default tol `max(m,n)*eps*σ_max`. `pinv(0)` is 0. |
 | `fzero` | `fzero(f, x0)` / `fzero(f, [a, b])` / `fzero(f, x0, tol)` | Real root of a lambda or function handle. A bracket must change sign (Brent). A scalar start searches outward until `f` changes sign against `f(x0)`. |
+| `optimset` / `optimget` | `optimset(...)` / `optimget(opts, name [, default])` | MATLAB-style option struct for `fminsearch` / `lsq*` (`TolX`, `TolFun`, `MaxIter`, `MaxFunEvals`, `Display`, `Jacobian`, `Algorithm`). |
+| `fminsearch` | `fminsearch(fun, x0 [, options])` | Nelder–Mead derivative-free minimization; multi-output `fval`, `exitflag`, `output`. |
+| `lsqnonlin` | `lsqnonlin(fun, x0 [, lb, ub [, options]])` | Nonlinear least squares; default Algorithm `"trust-region-reflective"` (Coleman–Li), optional `"levenberg-marquardt"`; outputs through `jacobian`. |
+| `lsqcurvefit` | `lsqcurvefit(fun, x0, xdata, ydata [, lb, ub [, options]])` | Curve fit: minimize `fun(p,xdata) - ydata` with the same backends as `lsqnonlin`. |
 | `fliplr` | `fliplr(A)` | Reverse columns. A vector is a row, so it reverses. An N×1 matrix is unchanged. |
 | `nextpow2` | `nextpow2(x)` | Smallest integer `p` with `2^p >= |x|`, elementwise. Complex uses `|z|`. `0 → 0`. |
 | `state_init` | `state_init(n)` | Allocate FirState history buffer of length n; returns `Value::FirState` |
