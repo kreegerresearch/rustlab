@@ -6,6 +6,30 @@ several PRs while that version is current. **Breaking / behavior changes**
 get their own subsection with migration guidance — downstream script owners
 should re-validate against those entries when upgrading.
 
+## 0.3.123
+
+### Added
+- **MATLAB scientific / general display formats.** `format shortE` /
+  `longE` / `shortG` / `longG` (case-insensitive; also spaced
+  `format short e`, `format long g`, …). Per-element scientific notation
+  with a signed two-digit+ exponent (`3.1416e+00`); E modes never apply a
+  common matrix scale factor. G picks fixed or scientific for compactness
+  (5 / 15 significant digits). rustlab alias: `format scientific` →
+  `shortE`, and `format long scientific` → `longE`. Function form
+  `format('shortE')` / `format("shortE")` accepted. `disp` / `print` now
+  honor the active format (auto-print already did). `sprintf` /
+  `fprintf` are unchanged. `[display] format` in `~/.rustlabrc` accepts
+  the new names.
+
+### Breaking / behavior changes
+- **Bare `format` resets to `short`.** Previously it only printed the
+  current mode (rustlab extension). It now matches MATLAB: `format` with
+  no arguments restores the default short fixed display.
+  - *Migration:* to inspect the mode without changing it, assign then
+    read nothing — or set an explicit mode. There is no longer a
+    “show only” form; confirmation lines still print `format: <name>`
+    when a mode is applied (including the bare reset).
+
 ## 0.3.122
 
 ### Added

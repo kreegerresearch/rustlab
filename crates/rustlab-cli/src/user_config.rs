@@ -22,6 +22,10 @@ pub fn apply_process_defaults(settings: &UserSettings) {
         DisplayFormat::Long => NumberFormat::Long,
         DisplayFormat::Hex => NumberFormat::Hex,
         DisplayFormat::Commas => NumberFormat::Commas,
+        DisplayFormat::ShortE => NumberFormat::ShortE,
+        DisplayFormat::LongE => NumberFormat::LongE,
+        DisplayFormat::ShortG => NumberFormat::ShortG,
+        DisplayFormat::LongG => NumberFormat::LongG,
     });
     set_default_axis_y_direction(match settings.default_axis() {
         DefaultAxis::Ij => AxisYDirection::Ij,

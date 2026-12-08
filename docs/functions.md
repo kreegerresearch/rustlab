@@ -4974,23 +4974,42 @@ commas(-9876543)        % → "-9,876,543"
 - With two arguments: the second specifies the number of decimal places.
 
 ### `format` command
-Set the global display format mode. Affects how numeric values are auto-printed.
+Set the global display format mode. Affects how numeric values are
+auto-printed and how `disp` / `print` render numbers. Does **not** change
+`sprintf` / `fprintf`.
 ```
-format commas       % enable thousands separators in all output
-format default      % restore normal display
-format              % show current mode
+format short        % default fixed display (MATLAB short)
+format long         % 15 digits after the decimal
+format shortE       % scientific, 4 decimals  →  3.1416e+00
+format longE        % scientific, 15 decimals →  3.141592653589793e+00
+format shortG       % fixed or scientific, 5 significant digits
+format longG        % fixed or scientific, 15 significant digits
+format scientific   % rustlab alias for shortE
+format long scientific  % rustlab alias for longE
+format short e      % spaced MATLAB form (= shortE); also short g, long e, …
+format commas       % thousands separators (rustlab extension)
+format hex          % IEEE-754 hex bits
+format default      % restore short
+format              % reset to short (MATLAB)
+format('shortE')    % function form
 ```
 Example:
 ```
+format shortE
+pi                  % → 3.1416e+00
+format shortG
+x = [25, 56.31156, 255.52675, 9876899999]
+                    % → 25  56.312  255.53  9.8769e+09
 format commas
 x = 1234567         % → x = 1,234,567
-format default
-x                   % → 1234567
+format              % back to short
 ```
 
-The session starts in `short`, unless `[display] format` is set in the
-user rc file (see [User settings (`~/.rustlabrc`)](#user-settings-rustlabrc)
-below). An in-script or REPL `format` command always wins over the rc.
+Mode names are case-insensitive. In E modes each matrix/vector element is
+formatted independently (no shared scale factor). The session starts in
+`short`, unless `[display] format` is set in the user rc file (see
+[User settings (`~/.rustlabrc`)](#user-settings-rustlabrc) below). An
+in-script or REPL `format` command always wins over the rc.
 
 ### Negative zero
 
@@ -5005,6 +5024,7 @@ How it prints depends on the formatter. Value display follows MATLAB's command-w
 | Complex part: `conj(1 + 0j)` (imag `-0`), `-(0 - 1j)` (real `-0`) | `1+0j`, `0+1j` | no `-0` shown |
 | Struct field, table cell, REPL `whos` preview, notebook output, `${x}` interpolation | `0` | `0` |
 | `format long`, `format commas` | `0.000000000000000`, `0` | `0` |
+| `format shortE` / `longE` | `0.0000e+00`, `0.000000000000000e+00` | same |
 | `format hex` | `8000000000000000` (the stored bits) | `8000000000000000` |
 | `sprintf` / `fprintf` `%g`, `%f`, `%e`; `${x:%g}` | `-0`, `-0.000000`, `-0.000000e+00` | same (C conversion) |
 | `sprintf` / `fprintf` `%d`, `%i`, `%u` | `0` | not confirmed |

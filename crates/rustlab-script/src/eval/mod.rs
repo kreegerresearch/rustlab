@@ -1567,30 +1567,18 @@ impl Evaluator {
             }
             StmtKind::Format { mode } => {
                 use value::NumberFormat;
-                match mode.as_str() {
-                    "short" | "default" => {
-                        self.number_format = NumberFormat::Short;
-                        output::script_println("format: short");
+                // Bare `format` resets to short (MATLAB). Named modes are
+                // case-insensitive; `scientific` is a rustlab alias for shortE.
+                match NumberFormat::parse(mode) {
+                    Some(nf) => {
+                        self.number_format = nf;
+                        output::script_println(&format!("format: {}", nf.name()));
                     }
-                    "long" => {
-                        self.number_format = NumberFormat::Long;
-                        output::script_println("format: long");
-                    }
-                    "hex" => {
-                        self.number_format = NumberFormat::Hex;
-                        output::script_println("format: hex");
-                    }
-                    "commas" => {
-                        self.number_format = NumberFormat::Commas;
-                        output::script_println("format: commas");
-                    }
-                    "" => {
-                        output::script_println(&format!("format: {}", self.number_format.name()));
-                    }
-                    other => {
+                    None => {
                         return Err(ScriptError::runtime(format!(
-                            "format: unknown mode '{}' (try short, long, hex, commas)",
-                            other
+                            "format: unknown mode '{}' (try short, long, shortE, longE, \
+                             shortG, longG, hex, commas, scientific)",
+                            mode
                         )));
                     }
                 }
@@ -3897,16 +3885,19 @@ impl Evaluator {
         }
 
         let _cancel_scope = self.cancel.as_ref().map(builtin_cancel::enter);
-        let result = if !self.profiler.is_enabled() {
-            self.builtins.call_with_nargout(name, vals, nargout)
-        } else {
-            let in_bytes: u64 = vals.iter().map(Self::value_bytes).sum();
-            self.profiler.enter(name);
-            let result = self.builtins.call_with_nargout(name, vals, nargout);
-            let out = result.as_ref().map_or(0, Self::value_bytes);
-            self.profiler.exit(name, in_bytes, out);
-            result
-        };
+        // So `disp` / `print` see this evaluator's `format` mode.
+        let result = value::with_active_number_format(self.number_format, || {
+            if !self.profiler.is_enabled() {
+                self.builtins.call_with_nargout(name, vals, nargout)
+            } else {
+                let in_bytes: u64 = vals.iter().map(Self::value_bytes).sum();
+                self.profiler.enter(name);
+                let result = self.builtins.call_with_nargout(name, vals, nargout);
+                let out = result.as_ref().map_or(0, Self::value_bytes);
+                self.profiler.exit(name, in_bytes, out);
+                result
+            }
+        });
         if relogical {
             result.map(Value::relogical)
         } else {

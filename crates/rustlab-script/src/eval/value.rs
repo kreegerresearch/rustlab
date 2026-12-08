@@ -69,12 +69,20 @@ pub enum NumberFormat {
     /// Default: 4 decimal places for scalars, 6 for vectors/matrices.
     #[default]
     Short,
-    /// Full f64 precision (15 significant digits).
+    /// Full f64 precision (15 digits after the decimal).
     Long,
     /// IEEE-754 hex encoding of the 64-bit float.
     Hex,
     /// Thousands-separator commas.
     Commas,
+    /// MATLAB `shortE`: scientific with 4 digits after the decimal.
+    ShortE,
+    /// MATLAB `longE`: scientific with 15 digits after the decimal.
+    LongE,
+    /// MATLAB `shortG`: fixed or scientific, 5 significant digits.
+    ShortG,
+    /// MATLAB `longG`: fixed or scientific, 15 significant digits.
+    LongG,
 }
 
 impl NumberFormat {
@@ -84,6 +92,32 @@ impl NumberFormat {
             NumberFormat::Long => "long",
             NumberFormat::Hex => "hex",
             NumberFormat::Commas => "commas",
+            NumberFormat::ShortE => "shortE",
+            NumberFormat::LongE => "longE",
+            NumberFormat::ShortG => "shortG",
+            NumberFormat::LongG => "longG",
+        }
+    }
+
+    /// Parse a format mode name (case-insensitive). Accepts MATLAB spellings
+    /// (`shortE`, `short e`, …), rustlab `scientific` (= `shortE`), and
+    /// `long scientific` (= `longE`). Empty / `default` → [`Short`].
+    pub fn parse(s: &str) -> Option<Self> {
+        let key: String = s
+            .chars()
+            .filter(|c| !c.is_ascii_whitespace())
+            .collect::<String>()
+            .to_ascii_lowercase();
+        match key.as_str() {
+            "" | "short" | "default" => Some(NumberFormat::Short),
+            "long" => Some(NumberFormat::Long),
+            "hex" => Some(NumberFormat::Hex),
+            "commas" => Some(NumberFormat::Commas),
+            "shorte" | "scientific" => Some(NumberFormat::ShortE),
+            "longe" | "longscientific" => Some(NumberFormat::LongE),
+            "shortg" => Some(NumberFormat::ShortG),
+            "longg" => Some(NumberFormat::LongG),
+            _ => None,
         }
     }
 }
@@ -93,6 +127,10 @@ thread_local! {
     /// Set at binary startup from `~/.rustlabrc` `[display] format`.
     /// Tests and library callers that never set this keep `Short`.
     static DEFAULT_NUMBER_FORMAT: std::cell::Cell<NumberFormat> =
+        const { std::cell::Cell::new(NumberFormat::Short) };
+    /// Active evaluator format for builtins like `disp` / `print` that
+    /// otherwise only see `Value` (no `Evaluator` handle).
+    static ACTIVE_NUMBER_FORMAT: std::cell::Cell<NumberFormat> =
         const { std::cell::Cell::new(NumberFormat::Short) };
 }
 
@@ -105,6 +143,123 @@ pub fn set_default_number_format(nf: NumberFormat) {
 /// Return the current per-thread default [`NumberFormat`].
 pub fn default_number_format() -> NumberFormat {
     DEFAULT_NUMBER_FORMAT.with(|c| c.get())
+}
+
+/// Install `nf` as the active display format for the duration of `f`
+/// (nested calls restore the previous value).
+pub(crate) fn with_active_number_format<R>(nf: NumberFormat, f: impl FnOnce() -> R) -> R {
+    ACTIVE_NUMBER_FORMAT.with(|c| {
+        let prev = c.replace(nf);
+        let out = f();
+        c.set(prev);
+        out
+    })
+}
+
+/// Format used by `disp` / `print` when an evaluator has installed one.
+pub(crate) fn active_number_format() -> NumberFormat {
+    ACTIVE_NUMBER_FORMAT.with(|c| c.get())
+}
+
+/// MATLAB-style scientific notation: `3.1416e+00` (signed, ≥2-digit exponent).
+pub(crate) fn format_scientific(n: f64, decimals: usize) -> String {
+    if n.is_nan() {
+        return "NaN".to_string();
+    }
+    if n.is_infinite() {
+        return if n.is_sign_positive() {
+            "Inf".to_string()
+        } else {
+            "-Inf".to_string()
+        };
+    }
+    let n = display_zero(n);
+    if n == 0.0 {
+        let zeros = "0".repeat(decimals);
+        return format!("0.{zeros}e+00");
+    }
+    let sign = if n.is_sign_negative() { "-" } else { "" };
+    let abs = n.abs();
+    let mut exp = abs.log10().floor() as i32;
+    let mut mant = abs / 10f64.powi(exp);
+    // Round mantissa to `decimals` places; carry may bump 9.9999 → 10.
+    let round_scale = 10f64.powi(decimals as i32);
+    mant = (mant * round_scale).round() / round_scale;
+    if mant >= 10.0 {
+        mant /= 10.0;
+        exp += 1;
+    }
+    let exp_s = if exp >= 0 {
+        format!("e+{exp:02}")
+    } else {
+        format!("e-{:02}", -exp)
+    };
+    format!("{sign}{mant:.decimals$}{exp_s}")
+}
+
+/// MATLAB-style `%g`: fixed or scientific, `sig` significant digits.
+pub(crate) fn format_general(n: f64, sig: usize) -> String {
+    if n.is_nan() {
+        return "NaN".to_string();
+    }
+    if n.is_infinite() {
+        return if n.is_sign_positive() {
+            "Inf".to_string()
+        } else {
+            "-Inf".to_string()
+        };
+    }
+    let n = display_zero(n);
+    if n == 0.0 {
+        return "0".to_string();
+    }
+    let sign = if n.is_sign_negative() { "-" } else { "" };
+    let abs = n.abs();
+    let exp0 = abs.log10().floor() as i32;
+    let scale = 10f64.powi(exp0 - (sig as i32 - 1));
+    let rounded = (abs / scale).round() * scale;
+    if rounded == 0.0 {
+        return "0".to_string();
+    }
+    let mut exp = rounded.log10().floor() as i32;
+    // Guard log10 edge cases where round-up lands exactly on a power of ten.
+    if rounded >= 10f64.powi(exp + 1) {
+        exp += 1;
+    }
+    let use_e = exp < -4 || exp >= sig as i32;
+    if use_e {
+        let mut mant = rounded / 10f64.powi(exp);
+        if mant >= 10.0 {
+            mant /= 10.0;
+            exp += 1;
+        }
+        let decimals = sig.saturating_sub(1);
+        let mut body = format!("{mant:.decimals$}");
+        trim_trailing_zeros(&mut body);
+        let exp_s = if exp >= 0 {
+            format!("e+{exp:02}")
+        } else {
+            format!("e-{:02}", -exp)
+        };
+        format!("{sign}{body}{exp_s}")
+    } else {
+        let decimals = (sig as i32 - exp - 1).max(0) as usize;
+        let mut body = format!("{rounded:.decimals$}");
+        trim_trailing_zeros(&mut body);
+        format!("{sign}{body}")
+    }
+}
+
+fn trim_trailing_zeros(body: &mut String) {
+    if !body.contains('.') {
+        return;
+    }
+    while body.ends_with('0') {
+        body.pop();
+    }
+    if body.ends_with('.') {
+        body.pop();
+    }
 }
 
 /// Internal dispatch for `Value::DspStreamState`. One variant per
@@ -4564,30 +4719,28 @@ impl Value {
         // ── per-format scalar helpers ──────────────────────────────────────
 
         fn fmt_scalar(n: f64, nf: NumberFormat) -> String {
-            let n = if nf == NumberFormat::Hex {
-                n
-            } else {
-                display_zero(n)
-            };
             match nf {
-                NumberFormat::Short => format!("{}", n),
-                NumberFormat::Long => format!("{:.15}", n),
+                NumberFormat::Short => format!("{}", display_zero(n)),
+                NumberFormat::Long => format!("{:.15}", display_zero(n)),
                 NumberFormat::Hex => format!("{:016x}", n.to_bits()),
-                NumberFormat::Commas => insert_commas(&format!("{}", n)),
+                NumberFormat::Commas => insert_commas(&format!("{}", display_zero(n))),
+                NumberFormat::ShortE => format_scientific(n, 4),
+                NumberFormat::LongE => format_scientific(n, 15),
+                NumberFormat::ShortG => format_general(n, 5),
+                NumberFormat::LongG => format_general(n, 15),
             }
         }
 
         fn fmt_scalar_prec(n: f64, nf: NumberFormat) -> String {
-            let n = if nf == NumberFormat::Hex {
-                n
-            } else {
-                display_zero(n)
-            };
             match nf {
-                NumberFormat::Short => format!("{:.6}", n),
-                NumberFormat::Long => format!("{:.15}", n),
+                NumberFormat::Short => format!("{:.6}", display_zero(n)),
+                NumberFormat::Long => format!("{:.15}", display_zero(n)),
                 NumberFormat::Hex => format!("{:016x}", n.to_bits()),
-                NumberFormat::Commas => insert_commas(&format!("{:.6}", n)),
+                NumberFormat::Commas => insert_commas(&format!("{:.6}", display_zero(n))),
+                NumberFormat::ShortE => format_scientific(n, 4),
+                NumberFormat::LongE => format_scientific(n, 15),
+                NumberFormat::ShortG => format_general(n, 5),
+                NumberFormat::LongG => format_general(n, 15),
             }
         }
 
@@ -4597,6 +4750,24 @@ impl Value {
                     return fmt_scalar(c.re, nf);
                 }
                 return format!("{}+{}j", fmt_scalar(c.re, nf), fmt_scalar(c.im, nf));
+            }
+            // E/G: format both parts (MATLAB shows Re±Imj with the mode).
+            if matches!(
+                nf,
+                NumberFormat::ShortE
+                    | NumberFormat::LongE
+                    | NumberFormat::ShortG
+                    | NumberFormat::LongG
+            ) {
+                let re = fmt_scalar(c.re, nf);
+                let im_raw = fmt_scalar(c.im.abs(), nf);
+                if display_zero(c.im) == 0.0 {
+                    return re;
+                }
+                if c.im >= 0.0 {
+                    return format!("{re}+{im_raw}j");
+                }
+                return format!("{re}-{im_raw}j");
             }
             let c = &C64::new(display_zero(c.re), display_zero(c.im));
             if c.im >= 0.0 {
@@ -4612,6 +4783,15 @@ impl Value {
                     return fmt_scalar(c.re, nf);
                 }
                 return format!("{}+{}j", fmt_scalar(c.re, nf), fmt_scalar(c.im, nf));
+            }
+            if matches!(
+                nf,
+                NumberFormat::ShortE
+                    | NumberFormat::LongE
+                    | NumberFormat::ShortG
+                    | NumberFormat::LongG
+            ) {
+                return fmt_complex(c, nf);
             }
             let c = &C64::new(display_zero(c.re), display_zero(c.im));
             if c.im.abs() < 1e-12 {
@@ -4669,15 +4849,43 @@ impl Value {
                 let (nrows, ncols) = (shape[0], shape[1]);
                 let mut s = format!("Matrix({}x{})", nrows, ncols);
                 let show_rows = nrows.min(MAX_ELEMS);
-                for r in 0..show_rows {
+                let show_cols = ncols.min(MAX_ELEMS);
+                let eg = matches!(
+                    nf,
+                    NumberFormat::ShortE
+                        | NumberFormat::LongE
+                        | NumberFormat::ShortG
+                        | NumberFormat::LongG
+                );
+                // Pre-format cells so E/G columns can right-align like MATLAB.
+                let cells: Vec<Vec<String>> = (0..show_rows)
+                    .map(|r| {
+                        (0..show_cols)
+                            .map(|c_idx| {
+                                let (re, im) = matrix_cell(m, r, c_idx);
+                                fmt_complex_prec(&C64::new(re, im), nf)
+                            })
+                            .collect()
+                    })
+                    .collect();
+                let widths: Vec<usize> = if eg {
+                    (0..show_cols)
+                        .map(|c| cells.iter().map(|row| row[c].len()).max().unwrap_or(0))
+                        .collect()
+                } else {
+                    vec![0; show_cols]
+                };
+                for row in &cells {
                     s.push_str("\n  [");
-                    let show_cols = ncols.min(MAX_ELEMS);
-                    for c_idx in 0..show_cols {
+                    for (c_idx, cell) in row.iter().enumerate() {
                         if c_idx > 0 {
                             s.push_str(", ");
                         }
-                        let (re, im) = matrix_cell(m, r, c_idx);
-                        s.push_str(&fmt_complex_prec(&C64::new(re, im), nf));
+                        if eg {
+                            s.push_str(&format!("{:>width$}", cell, width = widths[c_idx]));
+                        } else {
+                            s.push_str(cell);
+                        }
                     }
                     if ncols > MAX_ELEMS {
                         s.push_str(", ...");
