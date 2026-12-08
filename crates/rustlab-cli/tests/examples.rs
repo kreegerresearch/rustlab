@@ -67,6 +67,11 @@ fn example_save_load() {
 }
 
 #[test]
+fn example_readtable_demo() {
+    run_example_ok("language", "readtable_demo");
+}
+
+#[test]
 fn example_firpm() {
     run_example_ok("dsp", "firpm");
 }

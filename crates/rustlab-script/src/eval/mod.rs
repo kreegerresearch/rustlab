@@ -33,6 +33,8 @@ pub(crate) mod tensor3_lift;
 pub mod toml_io;
 pub mod touchstone;
 pub mod value;
+mod csv_table;
+mod udp;
 mod xcorr;
 
 use crate::ast::{BinOp, CacheStmt, Expr, Stmt, StmtKind};
@@ -5693,6 +5695,7 @@ const LOGICAL_PRESERVING_BUILTINS: &[&str] = &[
 
 const IMPURE_BUILTINS: &[&str] = &[
     "clf",
+    "configureTerminator",
     "contour",
     "contourf",
     "dbcont",
@@ -5703,6 +5706,7 @@ const IMPURE_BUILTINS: &[&str] = &[
     "figure_close",
     "figure_draw",
     "figure_live",
+    "flush",
     "fprintf",
     "frame",
     "grid",
@@ -5719,6 +5723,9 @@ const IMPURE_BUILTINS: &[&str] = &[
     "plotdb",
     "polar",
     "quiver",
+    "read",
+    "readline",
+    "readtable",
     "rng",
     "saveanim",
     "savefig",
@@ -5729,6 +5736,9 @@ const IMPURE_BUILTINS: &[&str] = &[
     "streamplot",
     "surf",
     "title",
+    "udpclose",
+    "udpport",
+    "writetable",
     "xlabel",
     "ylabel",
 ];

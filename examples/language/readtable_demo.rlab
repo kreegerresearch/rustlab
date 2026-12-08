@@ -1,0 +1,31 @@
+% readtable_demo.rlab — CSV table round trip
+%
+% Demonstrates readtable / writetable with a header row, mixed numeric/text
+% columns, and missing values (empty → NaN).
+
+path = "/tmp/rustlab_readtable_demo.csv";
+
+time_s = [0.0; 0.1; 0.2];
+label = {"a", "b", "c"};
+x = [1.5; NaN; 3.5];
+T0 = table(time_s, label, x);
+writetable(T0, path);
+
+T = readtable(path);
+if height(T) != 3
+  error("readtable_demo: expected 3 rows");
+end
+if abs(T.time_s(1) - 0.0) > 1e-12
+  error("readtable_demo: time_s(1) mismatch");
+end
+if !isnan(T.x(2))
+  error("readtable_demo: expected NaN in x(2)");
+end
+
+writetable(T, path);
+T2 = readtable(path);
+if abs(T2.x(3) - 3.5) > 1e-12
+  error("readtable_demo: round-trip x(3) mismatch");
+end
+
+disp("readtable_demo: ok");

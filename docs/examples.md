@@ -694,6 +694,29 @@ rustlab run examples/language/save_load.rlab
 
 ---
 
+## `examples/language/readtable_demo.rlab`
+
+CSV table round trip with `writetable` / `readtable`: mixed numeric and text
+columns, missing values as `NaN`, and header name sanitization.
+
+```sh
+rustlab run examples/language/readtable_demo.rlab
+```
+
+---
+
+## `examples/plot/udp_live_plot.rlab`
+
+Manual demo: bind `udpport` on loopback, receive whitespace-separated text
+packets in a `while` loop, and update a live plot. Not for CI notebooks —
+needs a TTY and an external sender (see comments in the script).
+
+```sh
+rustlab run examples/plot/udp_live_plot.rlab
+```
+
+---
+
 ## `examples/dsp/kaiser_fir.rlab`
 
 **Full script:**

@@ -6,6 +6,33 @@ several PRs while that version is current. **Breaking / behavior changes**
 get their own subsection with migration guidance — downstream script owners
 should re-validate against those entries when upgrading.
 
+## 0.3.122
+
+### Added
+- **`readtable` / `writetable` (CSV with header).** `T = readtable("log.csv")`
+  returns a rustlab `table` (MATLAB-compatible type). Options:
+  `"Delimiter"`, `"NumHeaderLines"`, `"VariableNamingRule"` (`"modify"` /
+  `"preserve"`). Header names are sanitized like MATLAB's
+  `matlab.lang.makeValidName` under `"modify"` (default); duplicates become
+  `a`, `a_1`, …. Numeric columns are vectors; text columns are string arrays;
+  empty / `NaN` / `NA` / `null` cells in a numeric column are `NaN`. Quoted
+  fields (RFC 4180) are supported; quoted newlines inside a field are not
+  (v1). `writetable(T, "out.csv")` writes the header and rows (optional
+  `"Delimiter"`). Reuses the existing table type; the older numeric-only
+  `save`/`load` `.csv` path is unchanged.
+- **UDP receive (`udpport` subset, `std::net` only — no new crates).**
+  `u = udpport(port)` binds `127.0.0.1` by default; all interfaces require
+  an explicit `"Address", "0.0.0.0"`. Also `"Timeout"`, `"ByteOrder"`,
+  `"LocalPort"`. Packet APIs: `read(u)` / `read(u, "double")` (whitespace-
+  separated text floats), `read(u, "binary")` (packed IEEE-754 `f64`),
+  `read(u, "string")`, `readline(u)`, `configureTerminator`, `flush`,
+  `udpclose` (or `clear u`). Timeout returns `[]` / `""`. Example:
+  `examples/plot/udp_live_plot.rlab` (manual / live plot — not a CI
+  notebook).
+- **Serial port proposal (not implemented):** `dev/plans/serialport_proposal.md`
+  — crate footprint, platforms, and a MATLAB `serialport`-compatible API
+  sketch for Michael to decide.
+
 ## 0.3.121
 
 ### Added
@@ -47,6 +74,7 @@ Not implemented in 0.3.121 — callers that need them should stay on MATLAB/Octa
   - Serial FK: `fkine_dh(dh, q)` (standard DH `[a α d θ]`, `RotZ·TransZ·TransX·RotX`) and `fkine_joints(axes, offsets, q)`; optional second output is intermediate frames as a `4×4×n` Tensor3.
   - `numjac(f, x [, step])` central-difference Jacobian; `ikine_dls(fk, target, q0, …)` damped least-squares IK (`[q, converged, iters]`).
 - Pure-Rust core in `rustlab-core/src/robotics.rs`; script wrappers in `rustlab-script/src/eval/robotics.rs` (`numjac` / `ikine_dls` evaluator-dispatched like `pcg`). New `robotics` help toolbox. Examples: `examples/robotics/`, notebook `examples/notebooks/biped_leg_ik.md`.
+
 
 ## 0.3.118
 

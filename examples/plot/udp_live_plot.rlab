@@ -1,0 +1,44 @@
+% udp_live_plot.rlab — receive UDP telemetry and update a live plot
+%
+% Manual demo only (needs a TTY + a sender). Do NOT run as a CI notebook.
+%
+% Terminal A (this script):
+%   rustlab run examples/plot/udp_live_plot.rlab
+%
+% Terminal B (send whitespace-separated text packets, one datagram each):
+%   while true; do
+%     echo "$(date +%s) $RANDOM" | nc -u -w0 127.0.0.1 25000
+%     sleep 0.05
+%   done
+%
+% Packet format (text): whitespace-separated doubles, e.g. "t y"
+% Binary alternative: read(u, "binary") for packed little-endian f64.
+
+port = 25000;
+u = udpport(port, "Timeout", 0.05);
+fig = figure_live(1, 1);
+plot_labels(fig, 1, "UDP telemetry", "sample", "value");
+
+n = 200;
+buf = zeros(1, n);
+k = 0;
+i = 0;
+
+% Stop after ~10 s of wall time so a forgotten session does not hang forever.
+tic;
+while toc < 10
+    data = read(u);
+    if length(data) >= 1
+        k = mod(k, n) + 1;
+        buf(k) = real(data(end));
+        i = i + 1;
+        if mod(i, 5) == 0
+            plot_update(fig, 1, buf);
+            figure_draw(fig);
+        end
+    end
+end
+
+udpclose(u);
+figure_close(fig);
+disp("udp_live_plot: done");

@@ -160,7 +160,8 @@ pub fn feed_value(hasher: &mut blake3::Hasher, v: &Value) -> bool {
         | Value::SparseFactor(_)
         | Value::Decomposition(_)
         | Value::Table(_)
-        | Value::Stdin => false,
+        | Value::Stdin
+        | Value::UdpPort(_) => false,
     }
 }
 
@@ -319,7 +320,8 @@ fn encode_value(out: &mut Vec<u8>, v: &Value) -> Option<()> {
         | Value::SparseFactor(_)
         | Value::Decomposition(_)
         | Value::Table(_)
-        | Value::Stdin => return None,
+        | Value::Stdin
+        | Value::UdpPort(_) => return None,
     }
     Some(())
 }

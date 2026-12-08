@@ -333,6 +333,18 @@ impl BuiltinRegistry {
         r.register("save", builtin_save);
         r.register("load", builtin_load);
         r.register("whos", builtin_whos_file);
+        r.register("readtable", super::csv_table::builtin_readtable);
+        r.register("writetable", super::csv_table::builtin_writetable);
+        // UDP (std::net only; MATLAB udpport subset)
+        r.register("udpport", super::udp::builtin_udpport);
+        r.register("read", super::udp::builtin_udp_read);
+        r.register("readline", super::udp::builtin_udp_readline);
+        r.register(
+            "configureTerminator",
+            super::udp::builtin_configure_terminator,
+        );
+        r.register("flush", super::udp::builtin_udp_flush);
+        r.register("udpclose", super::udp::builtin_udpclose);
         // Matrix construction
         r.register("eye", builtin_eye);
         // Matrix operations
