@@ -1262,19 +1262,58 @@ impl Parser {
         self.advance(); // consume 'format'
         let mode = match self.peek_token() {
             Token::Ident(s) => {
+                let mut m = s.clone();
+                self.advance();
+                // MATLAB spaced forms: `format short e`, `format long g`,
+                // `format long scientific` (rustlab alias → longE).
+                if let Token::Ident(s2) = self.peek_token() {
+                    let lower = s2.to_ascii_lowercase();
+                    if matches!(lower.as_str(), "e" | "g" | "scientific") {
+                        m.push(' ');
+                        m.push_str(s2);
+                        self.advance();
+                    }
+                }
+                m
+            }
+            Token::Str(s) => {
+                // Command-form string: format 'shortE'
                 let m = s.clone();
                 self.advance();
                 m
             }
+            Token::LParen => {
+                // Function form: format('shortE') / format() → reset
+                self.advance();
+                let m = match self.peek_token() {
+                    Token::RParen => String::new(),
+                    Token::Str(s) => {
+                        let m = s.clone();
+                        self.advance();
+                        m
+                    }
+                    other => {
+                        return Err(ScriptError::Parse {
+                            line: self.current_line(),
+                            msg: format!(
+                                "format: expected string mode name inside (), got {:?}",
+                                other
+                            ),
+                        });
+                    }
+                };
+                self.expect(&Token::RParen)?;
+                m
+            }
             Token::Newline | Token::Eof | Token::Semicolon => {
-                // bare `format` with no arg — show current mode
+                // bare `format` — reset to default (short), like MATLAB
                 String::new()
             }
             other => {
                 return Err(ScriptError::Parse {
                     line: self.current_line(),
                     msg: format!(
-                        "format: expected mode name (commas, default), got {:?}",
+                        "format: expected mode name (short, long, shortE, …), got {:?}",
                         other
                     ),
                 });

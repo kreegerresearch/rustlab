@@ -52,8 +52,10 @@ Look up builtins from the shell: `rustlab docs <name>` (detail), `rustlab docs d
 | Logical in builtins | Numeric builtins and plots take a logical (or bool) as 0/1 doubles: `mean(m < 0)`, `std`, `abs`, `heatmap(m < 0)`, … `reshape`, `repmat`, `fliplr`, `sort`, `diag`, `min` / `max`, `cat` of logicals stay logical. `double(L)` keeps the shape (`1×n` → `1×n` matrix). `any(M)` / `all(M)` reduce each column |
 | `+=`, `-=`, `*=`, `/=` | Compound assignment: `x += 1` is equivalent to `x = x + 1` |
 | `1_000_000` | Underscore digit separators in numeric literals (ignored by parser) |
-| `format commas` | Enable thousands-separator commas in all numeric output |
-| `format default` | Restore normal numeric display |
+| `format short` / `long` / `hex` / `commas` | Fixed, full-precision, hex bits, or thousands separators |
+| `format shortE` / `longE` / `shortG` / `longG` | MATLAB scientific (E) or compact general (G); also `short e`, `long g`, … |
+| `format scientific` | rustlab alias for `shortE` (`long scientific` → `longE`) |
+| `format` / `format default` | Reset to short (MATLAB); `default` is an explicit alias |
 | `~/.rustlabrc` | Optional user-global TOML settings (`$XDG_CONFIG_HOME/rustlab/config.toml` wins if present). Sections: `[display] format`, `[plot] theme` / `default_axis`, `[notebook] theme` (a builtin or a theme-file name) / `code`, `[repl] history_limit` / `history` (bool; `false` or `RUSTLAB_NO_HISTORY=1` skips the history file), `[viewer] auto_connect` / `name`. Not a startup script. See `docs/rustlabrc.example.toml` and `help rustlabrc`. `rustlab-notebook` also reads a project `rustlab.toml` (`[notebook] theme` / `theme_dir`, and `[site]` brand / nav / footer / stylesheets for HTML pages). |
 | REPL `while` / `if` / `for` / `switch` | At `>> `, an unclosed block continues at `.. ` until `end`. `...` continues a line. Ctrl-C or Ctrl-D on a continuation abandons the buffer and stays in the REPL |
 | `;` | Suppress output on a statement |

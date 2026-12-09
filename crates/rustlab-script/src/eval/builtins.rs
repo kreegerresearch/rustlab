@@ -6474,12 +6474,13 @@ fn builtin_line_io_unreachable(_args: Vec<Value>) -> Result<Value, ScriptError> 
 
 fn builtin_print(args: Vec<Value>) -> Result<Value, ScriptError> {
     check_args_range("print", &args, 0, 16)?;
+    let nf = super::value::active_number_format();
     let mut out = String::new();
     for (i, v) in args.iter().enumerate() {
         if i > 0 {
             out.push(' ');
         }
-        out.push_str(&format!("{}", v));
+        out.push_str(&v.format_display(nf));
     }
     super::output::script_println(&out);
     Ok(Value::None)
@@ -11925,7 +11926,10 @@ fn builtin_struct(args: Vec<Value>) -> Result<Value, ScriptError> {
 
 fn builtin_disp(args: Vec<Value>) -> Result<Value, ScriptError> {
     check_args("disp", &args, 1)?;
-    super::output::script_println(&format!("{}", args[0]));
+    // Respect the active `format` mode (MATLAB). Falls back to Short when
+    // no evaluator has installed one (library callers).
+    let nf = super::value::active_number_format();
+    super::output::script_println(&args[0].format_display(nf));
     Ok(Value::None)
 }
 

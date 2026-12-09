@@ -49,7 +49,7 @@
 # Numeric auto-print mode for the REPL and `rustlab run` (and notebook
 # cell echo). Same values as the `format` command. `default` is an alias
 # for `short`.
-format = "short"          # short | long | hex | commas
+format = "short"          # short | long | shortE | longE | shortG | longG | hex | commas | scientific
 
 [plot]
 # Theme for un-themed savefig HTML/SVG/PNG, animation HTML/GIF, and

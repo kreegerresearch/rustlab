@@ -452,8 +452,8 @@ pub const HELP: &[HelpEntry] = &[
     HelpEntry { name: "commas", brief: "Format number with thousands separators",
         detail: "commas(x)  — format number with comma separators, returns string\n  commas(1234567)       →  \"1,234,567\"\n  commas(1234567.89)    →  \"1,234,567.89\"\n  commas(1234567.89, 2) →  \"1,234,567.89\"  (with precision)\n  commas(1234567, 0)    →  \"1,234,567\"" },
     // Formatting
-    HelpEntry { name: "format", brief: "Set display format (short, long, hex, commas)",
-        detail: "format short    — default display (4-6 digits)\n  format long     — full f64 precision (15 digits)\n  format hex      — IEEE-754 hex encoding of float bits\n  format commas   — thousands separators\n  format default  — alias for short\n  format          — show current mode\n\n  The session starts in short, or in whatever [display] format is set\n  in ~/.rustlabrc / $XDG_CONFIG_HOME/rustlab/config.toml (see rustlabrc).\n  An in-script or REPL `format` command always wins over the rc file.\n  Example:\n    format long\n    x = pi\n    x = 3.141592653589793" },
+    HelpEntry { name: "format", brief: "Set display format (short, long, shortE/G, hex, commas)",
+        detail: "format short     — default fixed display\n  format long      — 15 digits after the decimal\n  format shortE    — scientific, 4 decimals (3.1416e+00)\n  format longE     — scientific, 15 decimals\n  format shortG    — fixed or scientific, 5 sig digits\n  format longG     — fixed or scientific, 15 sig digits\n  format scientific — rustlab alias for shortE\n  format short e / long g — spaced MATLAB forms\n  format hex       — IEEE-754 hex encoding of float bits\n  format commas    — thousands separators\n  format default   — alias for short\n  format           — reset to short (MATLAB)\n  format('shortE') — function form\n\n  Affects auto-print, disp, and print. sprintf/fprintf are unchanged.\n  The session starts in short, or in whatever [display] format is set\n  in ~/.rustlabrc / $XDG_CONFIG_HOME/rustlab/config.toml (see rustlabrc).\n  Example:\n    format shortE\n    x = pi\n    x = 3.1416e+00" },
     // Aggregates
     HelpEntry { name: "all", brief: "True if all elements are nonzero",
         detail: "all(v)  — true if every element of v is nonzero\n  Works on scalars, bools, vectors, and 1×N or N×1 matrices.\n  all(M) of a wider matrix or logical array is a 1×cols logical row\n  (one result per column)." },
@@ -653,7 +653,7 @@ pub const HELP: &[HelpEntry] = &[
     HelpEntry { name: "history", brief: "Show previously entered commands",
         detail: "history        — list every remembered command, oldest first\nhistory <n>    — list only the last n commands\nhistory clear  — forget the whole history\n\n  Lines are numbered 1..N over what is currently remembered. The list\n  spans earlier sessions: the REPL loads ~/.rustlab_history on start\n  and writes it back on a clean exit, keeping the most recent 1000\n  lines (override with `[repl] history_limit` in ~/.rustlabrc).\n  The file is owner-only (mode 0600). Prompts can contain secrets, so\n  `[repl] history = false` or RUSTLAB_NO_HISTORY=1 skips both the load\n  and the save; `history` then lists only this process. The environment\n  variable forces history off even when the rc key is true.\n  input and fgetl lines are not recorded. keyboard lines are.\n  After `history clear` that saved file is emptied too, on the\n  next clean exit (when history is on).\n\n  To recall a line rather than just read it, use the up/down arrows or\n  Ctrl+R (reverse search) — both draw on the same history.\n\nExample:\n  history 5      % the last five lines" },
     HelpEntry { name: "rustlabrc", brief: "User-global settings file (~/.rustlabrc or XDG)",
-        detail: "Optional TOML config — not a startup script. First existing file wins:\n\n  1. $XDG_CONFIG_HOME/rustlab/config.toml   (XDG home defaults to ~/.config)\n  2. ~/.rustlabrc\n  3. built-in defaults (missing file is OK)\n\n  Do not confuse this with ~/.rustlab_history (REPL command history) or\n  the project cache at .rustlab/cache.db. The file is never executed.\n  rustlab-notebook also reads a project rustlab.toml (nearest ancestor of\n  the notebook; only [notebook] theme, theme_dir, jail_root, and\n  file_browser), which beats this file.\n\n  Precedence (high → low): CLI flags > in-script / REPL commands > rc >\n  built-in defaults. Unknown keys warn once and are ignored; invalid\n  values abort with the file path and key, except [notebook] code,\n  which warns once and falls back to open.\n\nExample ~/.rustlabrc:\n  [display]\n  format = \"commas\"          % short | long | hex | commas\n\n  [plot]\n  theme = \"dark\"             % mocha | macchiato | frappe | latte (dark, light)\n  default_axis = \"ij\"        % ij | xy\n\n  [notebook]\n  theme = \"dark\"             % rustlab-notebook default: a builtin or a theme file name\n  code = \"open\"              % open | collapsed (source disclosure)\n\n  [repl]\n  history_limit = 1000\n  history = true             % false skips ~/.rustlab_history\n\n  [cache]\n  enabled = false            % true lets `cache enable` open .rustlab/cache.db\n\n  [viewer]\n  auto_connect = false       % REPL / rustlab run without --plot\n  name = \"work\"              % rustlab-viewer --name\n\n  Full example: docs/rustlabrc.example.toml" },
+        detail: "Optional TOML config — not a startup script. First existing file wins:\n\n  1. $XDG_CONFIG_HOME/rustlab/config.toml   (XDG home defaults to ~/.config)\n  2. ~/.rustlabrc\n  3. built-in defaults (missing file is OK)\n\n  Do not confuse this with ~/.rustlab_history (REPL command history) or\n  the project cache at .rustlab/cache.db. The file is never executed.\n  rustlab-notebook also reads a project rustlab.toml (nearest ancestor of\n  the notebook; only [notebook] theme, theme_dir, jail_root, and\n  file_browser), which beats this file.\n\n  Precedence (high → low): CLI flags > in-script / REPL commands > rc >\n  built-in defaults. Unknown keys warn once and are ignored; invalid\n  values abort with the file path and key, except [notebook] code,\n  which warns once and falls back to open.\n\nExample ~/.rustlabrc:\n  [display]\n  format = \"commas\"          % short | long | shortE | longE | shortG | longG | hex | commas | scientific\n\n  [plot]\n  theme = \"dark\"             % mocha | macchiato | frappe | latte (dark, light)\n  default_axis = \"ij\"        % ij | xy\n\n  [notebook]\n  theme = \"dark\"             % rustlab-notebook default: a builtin or a theme file name\n  code = \"open\"              % open | collapsed (source disclosure)\n\n  [repl]\n  history_limit = 1000\n  history = true             % false skips ~/.rustlab_history\n\n  [cache]\n  enabled = false            % true lets `cache enable` open .rustlab/cache.db\n\n  [viewer]\n  auto_connect = false       % REPL / rustlab run without --plot\n  name = \"work\"              % rustlab-viewer --name\n\n  Full example: docs/rustlabrc.example.toml" },
     // Math (additional)
     HelpEntry { name: "atan2", brief: "Two-argument inverse tangent  atan2(y, x)",
         detail: "atan2(y, x)  — angle in radians in the range (-π, π]\n  Element-wise; accepts scalars, vectors, or matrices.\n  atan2(1, 1)   →  π/4\n  atan2(0, -1)  →  π" },
@@ -2206,9 +2206,21 @@ pub static CATEGORIES: &[CategoryRow] = &[
 /// `print_help_list` and the `rustlab docs` listing, and the order of
 /// toolboxes in `print_help_detail` when the topic matches a toolbox name.
 pub static TOOLBOXES: &[&str] = &[
-    "language", "math", "linalg", "stats", "finance", "robotics", "sparse", "dsp", "spectral",
-    "controls", "estimation", "rf", "pde", "plot", "audio",
-
+    "language",
+    "math",
+    "linalg",
+    "stats",
+    "finance",
+    "robotics",
+    "sparse",
+    "dsp",
+    "spectral",
+    "controls",
+    "estimation",
+    "rf",
+    "pde",
+    "plot",
+    "audio",
 ];
 
 /// Return the toolbox name that owns `entry_name`, or `"uncategorized"` if

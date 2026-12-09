@@ -51,6 +51,10 @@ pub enum DisplayFormat {
     Long,
     Hex,
     Commas,
+    ShortE,
+    LongE,
+    ShortG,
+    LongG,
 }
 
 impl DisplayFormat {
@@ -60,17 +64,32 @@ impl DisplayFormat {
             Self::Long => "long",
             Self::Hex => "hex",
             Self::Commas => "commas",
+            Self::ShortE => "shortE",
+            Self::LongE => "longE",
+            Self::ShortG => "shortG",
+            Self::LongG => "longG",
         }
     }
 
     /// `"default"` is accepted as an alias for `short` (matches the
-    /// in-script `format default` command).
+    /// in-script `format default` command). Case-insensitive; spaces in
+    /// `short e` / `long scientific` are ignored. `scientific` is a
+    /// rustlab alias for `shortE`.
     pub fn parse(s: &str) -> Option<Self> {
-        match s.trim().to_ascii_lowercase().as_str() {
+        let key: String = s
+            .chars()
+            .filter(|c| !c.is_ascii_whitespace())
+            .collect::<String>()
+            .to_ascii_lowercase();
+        match key.as_str() {
             "short" | "default" => Some(Self::Short),
             "long" => Some(Self::Long),
             "hex" => Some(Self::Hex),
             "commas" => Some(Self::Commas),
+            "shorte" | "scientific" => Some(Self::ShortE),
+            "longe" | "longscientific" => Some(Self::LongE),
+            "shortg" => Some(Self::ShortG),
+            "longg" => Some(Self::LongG),
             _ => None,
         }
     }
@@ -738,7 +757,8 @@ fn parse_display_section(
                         path,
                         "display.format",
                         format!(
-                            "expected \"short\", \"long\", \"hex\", or \"commas\"; got \"{s}\""
+                            "expected \"short\", \"long\", \"shortE\", \"longE\", \"shortG\", \
+                             \"longG\", \"hex\", \"commas\", or \"scientific\"; got \"{s}\""
                         ),
                     )
                 })?);
@@ -1410,6 +1430,27 @@ mod tests {
         )
         .unwrap();
         assert_eq!(loaded.settings.display.format, Some(DisplayFormat::Short));
+    }
+
+    #[test]
+    fn format_scientific_aliases_in_rc() {
+        for (raw, want) in [
+            ("shortE", DisplayFormat::ShortE),
+            ("short e", DisplayFormat::ShortE),
+            ("scientific", DisplayFormat::ShortE),
+            ("longE", DisplayFormat::LongE),
+            ("long scientific", DisplayFormat::LongE),
+            ("shortG", DisplayFormat::ShortG),
+            ("longG", DisplayFormat::LongG),
+        ] {
+            let loaded = parse_toml(
+                &format!("[display]\nformat = \"{raw}\"\n"),
+                Path::new("rc"),
+                ConfigSource::Defaults,
+            )
+            .unwrap();
+            assert_eq!(loaded.settings.display.format, Some(want), "raw={raw}");
+        }
     }
 
     #[test]

@@ -12465,6 +12465,233 @@ mod comma_tests {
         let val = Value::Scalar(-1234567.5);
         assert_eq!(val.format_display(NumberFormat::Commas), "-1,234,567.5");
     }
+
+    // ── MATLAB shortE / longE / shortG / longG ───────────────────────────────
+
+    #[test]
+    fn format_shorte_mode_aliases() {
+        use crate::eval::value::NumberFormat;
+        for src in [
+            "format shortE",
+            "format shorte",
+            "format SHORTE",
+            "format short e",
+            "format short E",
+            "format scientific",
+            "format('shortE')",
+            "format(\"shortE\")",
+        ] {
+            let ev = eval_str(src);
+            assert_eq!(ev.number_format, NumberFormat::ShortE, "src={src}");
+        }
+    }
+
+    #[test]
+    fn format_longe_mode_aliases() {
+        use crate::eval::value::NumberFormat;
+        for src in [
+            "format longE",
+            "format longe",
+            "format long e",
+            "format long scientific",
+            "format('longE')",
+        ] {
+            let ev = eval_str(src);
+            assert_eq!(ev.number_format, NumberFormat::LongE, "src={src}");
+        }
+    }
+
+    #[test]
+    fn format_shortg_longg_mode_aliases() {
+        use crate::eval::value::NumberFormat;
+        assert_eq!(
+            eval_str("format shortG").number_format,
+            NumberFormat::ShortG
+        );
+        assert_eq!(
+            eval_str("format short g").number_format,
+            NumberFormat::ShortG
+        );
+        assert_eq!(eval_str("format longG").number_format, NumberFormat::LongG);
+        assert_eq!(eval_str("format long g").number_format, NumberFormat::LongG);
+    }
+
+    #[test]
+    fn format_bare_resets_to_short() {
+        use crate::eval::value::NumberFormat;
+        let ev = eval_str("format longE\nformat");
+        assert_eq!(ev.number_format, NumberFormat::Short);
+    }
+
+    #[test]
+    fn format_display_shorte_scalars() {
+        use crate::eval::value::NumberFormat;
+        use std::f64::consts::PI;
+        assert_eq!(
+            Value::Scalar(PI).format_display(NumberFormat::ShortE),
+            "3.1416e+00"
+        );
+        assert_eq!(
+            Value::Scalar(-PI).format_display(NumberFormat::ShortE),
+            "-3.1416e+00"
+        );
+        assert_eq!(
+            Value::Scalar(0.0).format_display(NumberFormat::ShortE),
+            "0.0000e+00"
+        );
+        assert_eq!(
+            Value::Scalar(-0.0).format_display(NumberFormat::ShortE),
+            "0.0000e+00"
+        );
+        assert_eq!(
+            Value::Scalar(1e-6).format_display(NumberFormat::ShortE),
+            "1.0000e-06"
+        );
+        assert_eq!(
+            Value::Scalar(1e10).format_display(NumberFormat::ShortE),
+            "1.0000e+10"
+        );
+        assert_eq!(
+            Value::Scalar(f64::INFINITY).format_display(NumberFormat::ShortE),
+            "Inf"
+        );
+        assert_eq!(
+            Value::Scalar(f64::NEG_INFINITY).format_display(NumberFormat::ShortE),
+            "-Inf"
+        );
+        assert_eq!(
+            Value::Scalar(f64::NAN).format_display(NumberFormat::ShortE),
+            "NaN"
+        );
+        assert_eq!(
+            Value::Scalar(1.0).format_display(NumberFormat::ShortE),
+            "1.0000e+00"
+        );
+    }
+
+    #[test]
+    fn format_display_longe_pi() {
+        use crate::eval::value::NumberFormat;
+        use std::f64::consts::PI;
+        assert_eq!(
+            Value::Scalar(PI).format_display(NumberFormat::LongE),
+            "3.141592653589793e+00"
+        );
+    }
+
+    #[test]
+    fn format_display_shortg_mixed_magnitudes() {
+        use crate::eval::value::NumberFormat;
+        // MATLAB docs: format shortG on [25 56.31156 255.52675 9876899999]
+        assert_eq!(
+            Value::Scalar(25.0).format_display(NumberFormat::ShortG),
+            "25"
+        );
+        assert_eq!(
+            Value::Scalar(56.31156).format_display(NumberFormat::ShortG),
+            "56.312"
+        );
+        assert_eq!(
+            Value::Scalar(255.52675).format_display(NumberFormat::ShortG),
+            "255.53"
+        );
+        assert_eq!(
+            Value::Scalar(9876899999.0).format_display(NumberFormat::ShortG),
+            "9.8769e+09"
+        );
+        assert_eq!(
+            Value::Scalar(std::f64::consts::PI).format_display(NumberFormat::ShortG),
+            "3.1416"
+        );
+        assert_eq!(
+            Value::Scalar(1.2345e-6).format_display(NumberFormat::ShortG),
+            "1.2345e-06"
+        );
+    }
+
+    #[test]
+    fn format_display_longg_pi() {
+        use crate::eval::value::NumberFormat;
+        assert_eq!(
+            Value::Scalar(std::f64::consts::PI).format_display(NumberFormat::LongG),
+            "3.14159265358979"
+        );
+    }
+
+    #[test]
+    fn format_display_shorte_matrix_no_common_scale() {
+        use crate::eval::value::NumberFormat;
+        // MATLAB shortE matrix: per-element E, no shared 1.0e+09 factor.
+        let m = eval_str("format shortE\nM = [9638573934, 37467; 236, 574638295];")
+            .get("M")
+            .unwrap()
+            .clone();
+        let s = m.format_display(NumberFormat::ShortE);
+        assert!(
+            s.contains("9.6386e+09") && s.contains("3.7467e+04"),
+            "expected per-element shortE, got {s}"
+        );
+        assert!(
+            s.contains("2.3600e+02") && s.contains("5.7464e+08"),
+            "expected per-element shortE, got {s}"
+        );
+        assert!(
+            !s.contains("e+09 ×") && !s.contains("1.0e+"),
+            "must not use a common scale factor: {s}"
+        );
+    }
+
+    #[test]
+    fn format_display_shorte_complex() {
+        use crate::eval::value::NumberFormat;
+        use num_complex::Complex;
+        let z = Value::Complex(Complex::new(1.0, 2.0));
+        assert_eq!(
+            z.format_display(NumberFormat::ShortE),
+            "1.0000e+00+2.0000e+00j"
+        );
+        let z2 = Value::Complex(Complex::new(1.0, -2.0));
+        assert_eq!(
+            z2.format_display(NumberFormat::ShortE),
+            "1.0000e+00-2.0000e+00j"
+        );
+    }
+
+    #[test]
+    fn format_display_shorte_vector() {
+        use crate::eval::value::NumberFormat;
+        let v = eval_str("v = [1e-3, 1e3];").get("v").unwrap().clone();
+        let s = v.format_display(NumberFormat::ShortE);
+        assert!(
+            s.contains("1.0000e-03") && s.contains("1.0000e+03"),
+            "got {s}"
+        );
+    }
+
+    #[test]
+    fn disp_respects_format_shorte() {
+        use crate::{start_capture, stop_capture};
+        start_capture();
+        let _ = eval_str("format shortE\ndisp(pi)");
+        let out = stop_capture();
+        assert!(
+            out.contains("3.1416e+00"),
+            "disp must respect format shortE, got {out:?}"
+        );
+    }
+
+    #[test]
+    fn sprintf_unaffected_by_format_mode() {
+        // sprintf / num2str-style conversion must ignore display format.
+        let ev = eval_str("format shortE\ns = sprintf('%g', pi)");
+        let s = get_str(&ev, "s");
+        assert!(
+            !s.contains("e+00") || s.starts_with("3.14159"),
+            "sprintf must not switch to shortE layout: {s}"
+        );
+        // Default %g stays compact; not the fixed shortE form.
+        assert_ne!(s, "3.1416e+00");
+    }
 }
 
 // ── Underscore digit separator tests ────────────────────────────────────────
@@ -24251,16 +24478,10 @@ mod readtable_script_tests {
 
     #[test]
     fn readtable_script_roundtrip_quoted_and_nan() {
-        let path = std::env::temp_dir().join(format!(
-            "rustlab_rt_script_{}.csv",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("rustlab_rt_script_{}.csv", std::process::id()));
         let path_s = path.to_string_lossy().replace('\\', "/");
-        std::fs::write(
-            &path,
-            "time (s),name,x\n0,\"a,b\",1\n1,c,\n",
-        )
-        .unwrap();
+        std::fs::write(&path, "time (s),name,x\n0,\"a,b\",1\n1,c,\n").unwrap();
         let src = format!(
             r#"
 T = readtable("{path_s}");
