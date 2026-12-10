@@ -1217,19 +1217,39 @@ randi([-5, 5], 1, 50)  # 50 integers in [-5, 5]
 
 Set the shared RNG seed for `rand`, `randn`, `randi`, `sprand`, etc.
 
-`seed(N)` re-seeds with a deterministic 64-bit value, making subsequent random draws bit-stable across runs — useful for reproducible notebooks and tests. `seed()` (no argument) re-randomizes from system entropy, which is the default state at startup.
+Every process (REPL, `rustlab run`, notebooks) starts in a **fixed
+default state**: seed `0`, matching MATLAB's `rng('default')` semantics.
+`seed(N)` / `rng(N)` re-seeds with a deterministic 64-bit value.
+`seed()` (no argument) re-randomizes from system entropy (same as
+`rng("shuffle")`).
 
 ```
-seed(42)              # all subsequent random draws are deterministic
+% startup stream == seed(0) stream — no entropy at process start
+a = rand()
+seed(0)
+b = rand()            % a == b
+
+seed(42)              % pin a reproducible stream
 x = randn(1, 100)
-seed()                # back to non-deterministic
+seed()                % entropy reseed — non-deterministic from here
 ```
 
 The seed is process-global; calling it from one script affects every subsequent random call until the next `seed()`.
 
+**Generator note.** rustlab uses `rand::rngs::StdRng` (ChaCha12 in
+rand 0.8), **not** MATLAB's MT19937. Sequences are reproducible across
+rustlab runs with the same seed, but they are **not** bit-identical to
+MATLAB. Bit-exact MATLAB sequences would require switching to MT19937
+(a new dependency; out of scope here). `rng()` still reports
+`Type = "twister"` for MATLAB-shaped struct compatibility.
+
 ### `rng(seed)` / `rng("shuffle")` / `rng("default")` / `s = rng()`
 
-Same generator as `seed`. `rng(seed)` restarts that stream. `rng("shuffle")` draws a new seed from the operating system (same as `seed()`). `rng("default")` and `rng("twister")` use seed `0`. The only generator name accepted as a second argument is `"twister"`.
+Same generator as `seed`. `rng(seed)` restarts that stream.
+`rng("shuffle")` draws a new seed from the operating system (same as
+`seed()`). `rng("default")` and `rng("twister")` reset to seed `0` —
+the same fixed startup state. The only generator name accepted as a
+second argument is `"twister"`.
 
 `s = rng()` returns a struct with `Type = "twister"` and `Seed`. `rng(s)` starts again at that seed. It does not resume a stream that has already been drawn from: the generator has no saved position. After `rng("shuffle")`, `Seed` is `NaN`, and `rng(s)` shuffles again.
 ```
@@ -1237,6 +1257,9 @@ rng(1)
 a = rand()
 rng(1)
 b = rand()    % a == b
+
+rng("default")
+c = rand()    % matches a fresh process's first draw
 ```
 
 ---
@@ -6236,9 +6259,10 @@ After `cache enable`, every user-defined function is in scope by default.
 
 ### Purity contract
 
-A cached function must be pure with respect to its inputs. The
-walkers in `crates/rustlab-script/src/purity.rs` enforce this at
-three checkpoints:
+A cached function must be pure with respect to its **declared inputs
+plus (when relevant) the incoming RNG state**. The walkers in
+`crates/rustlab-script/src/purity.rs` plus a run-time probe enforce
+this:
 
 - **Unbound names** (no globals, no captured-from-REPL variables).
   `cache add file` hard-errors with the file:line of the offending
@@ -6247,31 +6271,54 @@ three checkpoints:
   cache-routed) — `cache enable` also runs this scan over every
   pre-existing user function. `cache add function name` is the
   strictest: explicit ask → explicit error.
-- **Impure builtins**: `rand` / `randn` / `randi`, timing (`tic`,
-  `toc`), plotting (`plot`, `figure`, `hold`, `subplot`, `title`,
-  `xlabel`, `ylabel`, `legend`, `bar`, `scatter`, `stem`), file I/O
-  (`load`, `save`, `audio_read`, `audio_write`), TTY output (`disp`,
-  `fprintf`, `sprintf`), and line input (`input`, `fgetl`, `keyboard`,
-  `dbcont`, `dbquit`). The denylist also reserves names not
-  currently shipped as builtins — `now`, `clock`, `fopen`, `fclose`,
-  `fread`, `fwrite`, `printf`, `randperm`,
-  `audio_play` — so that if/when those land they're already excluded.
-  `ischar` is pure.
-  Same in-file / explicit / inline policy as for free vars.
+- **Statically impure builtins** (direct / transitive Call names):
+  wall clock (`tic`, `toc`, reserved `now` / `clock`), plotting
+  (`plot`, `figure`, `hold`, …), file / network I/O, TTY output
+  (`disp`, `fprintf`, …), line input (`input`, `fgetl`, `keyboard`,
+  …), and `widget`. **RNG draws (`rand` / `randn` / `randi` / …) are
+  not on this list** — see § RNG-aware caching below. Same in-file /
+  explicit / inline policy as for free vars.
+- **Run-time impurity probe.** While a cacheable body runs, any
+  impure builtin reached through a helper (or a bare `toc` /
+  `tic` env-miss), plus `rng("shuffle")` / `seed()` entropy reseeds,
+  marks the result uncacheable so it is **not stored**. RNG draws
+  alone do not.
 
 NaN arguments bypass the cache on a per-call basis (a NaN-bearing
 input can't fingerprint deterministically). The call still runs; only
 the cache lookup is skipped. `cache status` shows the
 `uncacheable_arg_skips` counter.
 
-**v1 walker limitations** (deferred items in the plan):
+### RNG-aware caching
 
-- *Direct calls only* — `f` calling `g` which itself calls `rand` is
-  not flagged. Workaround: mark `g` directly, or `cache clear` if you
-  spot stale results.
+Functions that draw from the RNG are cacheable when the result is
+deterministic given the **incoming** generator state:
+
+| Situation | Cache key | On hit |
+|-----------|-----------|--------|
+| Body draws from the incoming stream (`y = x + rand()`) | args + incoming RNG state (+ rustlab version + RNG algorithm id) | Restore the **exit** RNG state so later `rand` draws match an uncached run |
+| Body seeds itself before any draw (`seed(99); y = rand()`) | args only (incoming state omitted) | Still restore the exit RNG state |
+| Body calls `rng("shuffle")` / `seed()` (entropy) | — | Result is **not stored** |
+| Body (or a helper it calls) hits clock / I/O / plot / widget / TTY | — | Result is **not stored** (run-time probe) |
+
+Entries are invalidated when the rustlab version or the RNG algorithm
+id changes (both are mixed into the key / wire schema). A stale wire
+blob is treated as a miss and recomputed.
+
+**Compared to MATLAB `memoize`.** MATLAB's `memoize` is per-session,
+keys on inputs only, and will return a **stale** result for a
+`rand`-using function called under two different RNG states. rustlab's
+persistent cache keys on the incoming RNG state (or omits it for
+self-seeding bodies), restores the exit state on a hit, refuses to
+store entropy / impure helper calls, and survives process restarts.
+
+**Static walker limitation that remains:**
+
 - *Name-based, not resolution-based* — a user function literally
-  named `rand` or `tic` is flagged regardless of whether it
+  named `tic` or `plot` is flagged regardless of whether it
   shadows a real builtin. Rename to sidestep.
+- Bare `toc` / `tic` (Expr::Var env-miss) are invisible to the
+  static Call-name walker; the run-time probe catches them.
 
 ### Storage and concurrency
 

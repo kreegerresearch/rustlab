@@ -2765,11 +2765,12 @@ cache enable "lectures/week3.rcache"
 
 ### Purity contract
 
-A function is only cached if its body is pure. The walkers in
-`crates/rustlab-script/src/purity.rs` enforce this at three
-checkpoints — file-load (`cache add file`), explicit registration
-(`cache add function`), and inline definition under the default
-`all` scope:
+A function is cached when its body is deterministic given its
+arguments (and, when it draws from the RNG, the incoming generator
+state). The walkers in `crates/rustlab-script/src/purity.rs` plus a
+run-time probe enforce this — file-load (`cache add file`), explicit
+registration (`cache add function`), and inline definition under the
+default `all` scope:
 
 - It may not reference unbound names. `cache add file` hard-errors
   with the offending file:line. An inline `function ...` defined
@@ -2777,17 +2778,25 @@ checkpoints — file-load (`cache add file`), explicit registration
   (still runs; just not cache-routed). `cache add function` is the
   strictest — it hard-errors so the user knows the explicit ask
   can't be honoured.
-- It may not call impure builtins: `rand` / `randn` / `randi`,
-  plotting (`plot`, `figure`, `hold`, …), file I/O (`load`, `save`,
-  `audio_read` / `audio_write`), TTY output (`disp`, `fprintf`).
-  Future names like `tic` / `toc` / `now` / `fopen` are reserved on
-  the denylist too — they get the same treatment if they ever
-  ship as real builtins.
+- It may not call statically impure builtins: plotting (`plot`,
+  `figure`, `hold`, …), file I/O (`load`, `save`, `audio_read` /
+  `audio_write`), TTY output (`disp`, `fprintf`), wall clock
+  (`tic` / `toc`), line input, or `widget`. **`rand` / `randn` /
+  `randi` are cacheable** — the key includes the incoming RNG
+  state and a hit restores the exit state (self-seeding bodies omit
+  the incoming state from the key; `rng("shuffle")` / `seed()` skip
+  the store). Impure calls reached through a helper are caught at
+  run time. See `docs/functions.md` § RNG-aware caching.
 
 NaN arguments bypass the cache on a per-call basis. The call still
 runs; only the cache lookup is skipped. `cache status` lists the
 counters (hits, misses, impurity / free-var / non-cacheable-arg /
 stale-blob skips, plus a per-function hit/miss table).
+
+Every process starts the RNG at seed `0` (MATLAB `rng('default')`
+semantics; rustlab's generator is ChaCha12, not MT19937). Notebook
+authors who commit rendered SVG/MD can still call `seed(N)` near the
+top; unseeded notebooks are now bit-stable across cold starts.
 
 ### CLI
 

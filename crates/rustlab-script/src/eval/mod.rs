@@ -1609,14 +1609,17 @@ impl Evaluator {
                 }
             }
             StmtKind::Hold { on } => {
+                crate::cache_probe::note_runtime_impure();
                 rustlab_plot::FIGURE.with(|fig| fig.borrow_mut().hold = *on);
                 rustlab_plot::sync_figure_outputs();
             }
             StmtKind::Grid { on } => {
+                crate::cache_probe::note_runtime_impure();
                 rustlab_plot::FIGURE.with(|fig| fig.borrow_mut().current_mut().grid = *on);
                 rustlab_plot::sync_figure_outputs();
             }
             StmtKind::Viewer { on, name } => {
+                crate::cache_probe::note_runtime_impure();
                 #[cfg(feature = "viewer")]
                 {
                     match on {
@@ -2336,6 +2339,7 @@ impl Evaluator {
                 // an unknown widget name is likewise a hard error (a silent
                 // default would mask a renamed/forgotten widget reference).
                 if name == "widget" {
+                    crate::cache_probe::note_runtime_impure();
                     if args.len() != 1 {
                         return Err(ScriptError::runtime(
                             "widget(name): expected exactly one string argument".to_string(),
@@ -2834,13 +2838,12 @@ impl Evaluator {
         // it once and reuses that worker for the tasks it runs.
         let template = self.clone_for_parallel_lambda(&func);
         let backend = LocalRayonBackend::new();
-        // Master seed: read this thread's current `seed(N)` value. If
-        // the user has never called `seed()`, we pull a single u64 from
-        // OS entropy as the base — that gives each task an independent
-        // RNG stream without disturbing the master RNG. Subsequent
-        // parmap calls without an intervening `seed()` will use a
-        // *different* random base — that's the intended behaviour: the
-        // user opted out of determinism by not calling seed().
+        // Master seed: read this thread's current `seed(N)` value.
+        // Startup / `rng("default")` leave `Some(0)`, so an unseeded
+        // `parmap` is deterministic (MATLAB-like). Only after
+        // `seed()` / `rng("shuffle")` is the master `None`; then we
+        // draw one OS-entropy u64 as the base without touching the
+        // master RNG, so each such parmap gets an independent stream.
         let master_seed = rng::current_master_seed().unwrap_or_else(|| {
             use rand::RngCore;
             // Independent OS-entropy draw; does NOT touch the master RNG.
@@ -3601,67 +3604,76 @@ impl Evaluator {
         // `p = f(x)` and `[p, q] = f(x)` share a cache entry — the
         // body runs once across both call sites.
         //
-        // The keys: entry_id mixes (file_ast_hash, fn_name) when the
-        // function was loaded via `cache add file`, or the body's
-        // own AST hash for inline-defined functions. input_hash is
-        // BLAKE3 over the canonical encoding of the argument list.
-        // Either can fail (NaN arg, non-cacheable variant) — in that
-        // case we bypass the cache for this invocation only.
+        // The keys: entry_id is the canonical rename-invariant body
+        // hash. input_hash is BLAKE3 over args (+ optional incoming
+        // RNG state + rustlab/RNG algo ids). NaN / non-cacheable args
+        // bypass the cache for this invocation only.
         let cache_in_scope = self.cache_registry.is_in_scope(&func.name);
-        let cache_keys: Option<([u8; 32], [u8; 32])> = if cache_in_scope {
-            // Phase 7 (Option 3): canonical, rename-invariant,
-            // transitively-correct identity hash. Both inline-
-            // defined and file-loaded functions use the same
-            // formula — the file_ast_hash mixing the original
-            // design used for file-loaded functions is dropped on
-            // purpose, so moving a function between files (without
-            // editing the body) preserves cache warmth.
-            let entry_id = self.canonical_entry_id_for(&func);
-            match crate::cache_value::fingerprint_args(&args) {
-                Some(input_hash) => Some((entry_id, input_hash)),
-                None => {
-                    self.cache_registry.counters_mut().uncacheable_arg_skips += 1;
-                    None
-                }
-            }
+        let entry_id = if cache_in_scope {
+            Some(self.canonical_entry_id_for(&func))
+        } else {
+            None
+        };
+        // Key on the logical incoming RNG state (fixed-seed: seed +
+        // draw count — no 320-byte StdRng copy). Exit state is captured
+        // after the body for the PUT blob.
+        let incoming_rng_hash = if cache_in_scope {
+            Some(rng::hash_current())
         } else {
             None
         };
 
-        // GET path: on a hit, decode the canonical tuple and shape
-        // the user-facing return per the caller's nargout. On miss
-        // or any error, fall through to the normal compute path;
-        // we'll PUT after.
-        if let Some((entry_id, input_hash)) = cache_keys {
-            let stored = self
-                .cache_registry
-                .store()
-                .and_then(|s| s.get(&entry_id, &input_hash).ok().flatten());
-            if let Some(bytes) = stored {
-                match crate::cache_value::deserialize_value(&bytes) {
-                    Some(Value::Tuple(canonical)) => {
-                        self.cache_registry.record_hit(&func.name);
-                        return shape_user_fn_return(
-                            &canonical,
-                            nargout,
-                            &func.name,
-                            &func.return_vars,
-                        );
-                    }
-                    // Either the wire format mismatched (e.g. an old
-                    // v1 single-Value blob) or the row decoded as
-                    // something that isn't the expected Tuple. Either
-                    // way: stale; bump the skip counter and recompute.
-                    // A `cache clear` or version-aware prune handles
-                    // cleanup of the leftover row.
-                    Some(_) | None => {
-                        self.cache_registry.counters_mut().serialization_skips += 1;
-                    }
-                }
+        // GET path: try the RNG-keyed hash first (functions that drew
+        // from the incoming generator), then the no-RNG hash (pure or
+        // self-seeding functions). On a hit, restore the exit RNG
+        // snapshot so subsequent draws match an uncached run.
+        let mut args_cacheable = false;
+        if let (Some(entry_id), Some(rng_hash)) = (entry_id, incoming_rng_hash) {
+            let key_with_rng = crate::cache_value::fingerprint_call(&args, Some(rng_hash));
+            let key_no_rng = crate::cache_value::fingerprint_call(&args, None);
+            if key_with_rng.is_none() && key_no_rng.is_none() {
+                self.cache_registry.counters_mut().uncacheable_arg_skips += 1;
             } else {
-                self.cache_registry.record_miss(&func.name);
+                args_cacheable = true;
+                let store = self.cache_registry.store();
+                let try_get = |hash: Option<[u8; 32]>| -> Option<Vec<u8>> {
+                    let h = hash?;
+                    store.and_then(|s| s.get(&entry_id, &h).ok().flatten())
+                };
+                let stored = try_get(key_with_rng).or_else(|| try_get(key_no_rng));
+                if let Some(bytes) = stored {
+                    match crate::cache_value::deserialize_cached_result(&bytes) {
+                        Some((Value::Tuple(canonical), exit_rng)) => {
+                            if rng::restore(&exit_rng) {
+                                self.cache_registry.record_hit(&func.name);
+                                return shape_user_fn_return(
+                                    &canonical,
+                                    nargout,
+                                    &func.name,
+                                    &func.return_vars,
+                                );
+                            }
+                            // Stale RNG layout — fall through to recompute.
+                            self.cache_registry.counters_mut().serialization_skips += 1;
+                        }
+                        Some(_) | None => {
+                            self.cache_registry.counters_mut().serialization_skips += 1;
+                        }
+                    }
+                } else {
+                    self.cache_registry.record_miss(&func.name);
+                }
             }
         }
+
+        // Probe frame: records RNG use / self-seed / shuffle / impure
+        // helper calls while the body runs. Nested cacheable calls
+        // push their own frames; impurity marks every frame.
+        let probe_guard = if cache_in_scope {
+            Some(crate::cache_probe::push_frame())
+        } else {
+            None
+        };
 
         let in_bytes: u64 = args.iter().map(Self::value_bytes).sum();
         let tracking = self.profiler.enter(&func.name);
@@ -3677,7 +3689,7 @@ impl Evaluator {
             }
         }
         // Bind parameters
-        for (param, val) in func.params.iter().zip(args) {
+        for (param, val) in func.params.iter().zip(args.iter().cloned()) {
             self.set_env(param, val);
         }
         // Run body — EarlyReturn is not an error, just early exit
@@ -3715,6 +3727,9 @@ impl Evaluator {
             self.profiler.exit(&func.name, in_bytes, out);
         }
 
+        let probe = probe_guard.map(|g| g.take());
+        let exit_rng = rng::capture();
+
         if let Some(e) = body_err {
             return Err(e);
         }
@@ -3724,23 +3739,37 @@ impl Evaluator {
         // error path is identical whether we computed or replayed.
         let ret_val = shape_user_fn_return(&canonical, nargout, &func.name, &func.return_vars)?;
 
-        // ── Cache PUT (Phase 3d + 6d) ────────────────────────────
-        // Store the canonical full output set wrapped in a
-        // `Value::Tuple`. If any output is non-cacheable (e.g. a
-        // `Lambda` captured from outer scope, a `LiveFigure` handle),
-        // `serialize_value` returns `None` and we silently skip the
-        // store — the call ran correctly, just no cache row.
-        // `Store::put` swallows transient write errors (disk full,
-        // RO FS) per Phase 1's design.
-        if let Some((entry_id, input_hash)) = cache_keys {
-            if let Some(bytes) = crate::cache_value::serialize_value(&Value::Tuple(canonical)) {
-                if let Some(store) = self.cache_registry.store() {
-                    // Pass the function name through so `cache list`
-                    // can show it. The metadata table is sibling to
-                    // cache_entries; if the row already has metadata
-                    // recorded (same entry_id from a prior write or
-                    // process), INSERT OR IGNORE keeps the first.
-                    let _ = store.put_with_meta(&entry_id, &input_hash, &bytes, &func.name);
+        // ── Cache PUT ────────────────────────────────────────────
+        // Skip the store on entropy reseed or run-time impurity
+        // (helper that plotted / read the clock / …). Otherwise key
+        // on args alone when self-seeded-before-draw or when the body
+        // never touched the RNG; otherwise include the incoming RNG
+        // state so a different seed misses.
+        if args_cacheable {
+            if let (Some(entry_id), Some(rng_hash), Some(probe)) =
+                (entry_id, incoming_rng_hash, probe.as_ref())
+            {
+                let skip_store = probe.entropy_reseed || probe.runtime_impure;
+                if skip_store {
+                    self.cache_registry.counters_mut().impurity_skips += 1;
+                } else {
+                    let include_rng = probe.used_rng && !probe.self_seeded;
+                    let input_hash = if include_rng {
+                        crate::cache_value::fingerprint_call(&args, Some(rng_hash))
+                    } else {
+                        crate::cache_value::fingerprint_call(&args, None)
+                    };
+                    if let Some(input_hash) = input_hash {
+                        if let Some(bytes) = crate::cache_value::serialize_cached_result(
+                            &Value::Tuple(canonical),
+                            &exit_rng,
+                        ) {
+                            if let Some(store) = self.cache_registry.store() {
+                                let _ =
+                                    store.put_with_meta(&entry_id, &input_hash, &bytes, &func.name);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -3789,6 +3818,13 @@ impl Evaluator {
         // denylist, then the terminal. Doing it inside the dispatcher
         // keeps that order. A worker therefore reports `parmap: cannot …`
         // rather than the "no interactive terminal" error.
+        //
+        // Persistent-cache probe: any non-RNG impure builtin reached
+        // while a cacheable user function is running (including via a
+        // helper / feval) marks every active probe frame uncacheable.
+        if crate::purity::is_impure_builtin(name) {
+            crate::cache_probe::note_runtime_impure();
+        }
         if Self::is_line_io(name) {
             return self.dispatch_line_io(name, vals);
         }

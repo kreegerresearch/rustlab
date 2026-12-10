@@ -81,13 +81,16 @@ multi-output destructure.
 
 ## 4. Limitation — impurity rejection (Phase 6a)
 
-Functions that call non-deterministic builtins are **silently
-excluded** from caching. Listed in the impurity counter so you can
-spot them:
+Functions that call non-deterministic builtins (plotting, clock, I/O,
+TTY, widgets, `rng("shuffle")`) are **silently excluded** from caching.
+RNG draws alone are cacheable — the key includes the incoming generator
+state (see `docs/functions.md` § RNG-aware caching). Listed in the
+impurity counter so you can spot real skips:
 
 ```rustlab
 function y = noisy(x)
-  y = x + rand()
+  plot(x)
+  y = x
 end
 a = noisy(1)
 b = noisy(1)
@@ -97,8 +100,7 @@ cache status
 Look at the `impurity_skips` counter: it bumped when `noisy` was
 defined and the gate ran. `noisy` doesn't appear in the per-function
 table because the dispatcher never routes through the cache for it.
-The two calls produce different values because `rand()` is consulted
-each time, which is the whole point.
+The two calls both execute normally; only the cache is skipped.
 
 ## 5. Limitation — NaN bypass
 

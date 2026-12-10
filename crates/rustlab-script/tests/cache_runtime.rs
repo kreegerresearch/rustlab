@@ -132,7 +132,8 @@ fn add_file_silently_skips_impure_function() {
     std::fs::write(
         &mixed,
         "function y = pure(x)\n  y = x + 1\nend\n\
-         function y = noisy(x)\n  y = x + rand()\nend\n",
+         function y = noisy(x)\n  plot(x)\n  y = x\nend\n\
+         function y = randomish(x)\n  y = x + rand()\nend\n",
     )
     .unwrap();
     let store = dir.path().join("m.rcache");
@@ -147,12 +148,14 @@ fn add_file_silently_skips_impure_function() {
     )
     .expect("script");
 
-    // Both fns installed (so they can be called normally), but only
-    // the pure one is cache-scoped.
+    // All fns installed; plotting is skipped from scope, RNG-using is
+    // registered (cacheable with RNG state in the key).
     assert!(ev.is_user_fn_defined("pure"));
     assert!(ev.is_user_fn_defined("noisy"));
+    assert!(ev.is_user_fn_defined("randomish"));
     assert!(ev.is_fn_cache_scoped("pure"));
     assert!(!ev.is_fn_cache_scoped("noisy"));
+    assert!(ev.is_fn_cache_scoped("randomish"));
     assert_eq!(ev.cache_counters().impurity_skips, 1);
 }
 
@@ -218,20 +221,19 @@ fn add_function_explicit_mode_rejects_impure() {
     let dir = tempfile::tempdir().unwrap();
     let store = dir.path().join("i.rcache");
     let mut ev = Evaluator::new();
+    // Define without cache first so the FunctionDef gate doesn't
+    // already remove it; then enable and explicitly ask to cache.
     run(
         &mut ev,
-        &format!(
-            "cache enable \"{}\"\n\
-             function y = noisy(x)\n  y = x + rand()\nend\n",
-            store.display()
-        ),
+        "function y = noisy(x)\n  plot(x)\n  y = x\nend\n",
     )
     .unwrap();
+    run(&mut ev, &format!("cache enable \"{}\"\n", store.display())).unwrap();
     let err =
         run(&mut ev, "cache add function noisy\n").expect_err("impure in explicit mode → error");
     let msg = format!("{err}");
     assert!(msg.contains("impure"), "{msg}");
-    assert!(msg.contains("rand"), "should name the builtin: {msg}");
+    assert!(msg.contains("plot"), "should name the builtin: {msg}");
 }
 
 // ── cache remove ────────────────────────────────────────────────────
