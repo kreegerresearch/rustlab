@@ -64,13 +64,15 @@ pub struct RunArgs {
     pub no_cache: bool,
 }
 
-/// `--cache` forces the SQLite store on, `--no-cache` forces it off,
-/// and neither flag follows `[cache] enabled` (default false).
-pub(crate) fn persistent_cache_choice(
+/// `--cache` forces the SQLite store on, `--no-cache` forces it off
+/// (hard deny), and neither flag follows `[cache] enabled` (default
+/// soft deny). Soft deny lets an interactive REPL typed `cache enable`
+/// opt in; hard deny does not.
+pub(crate) fn persistent_cache_policy(
     cache: bool,
     no_cache: bool,
     settings: &rustlab_config::UserSettings,
-) -> bool {
+) -> rustlab_script::PersistentCachePolicy {
     let cli = if no_cache {
         Some(false)
     } else if cache {
@@ -78,7 +80,7 @@ pub(crate) fn persistent_cache_choice(
     } else {
         None
     };
-    rustlab_script::resolve_persistent_cache(cli, settings.cache_enabled())
+    rustlab_script::resolve_persistent_cache_policy(cli, settings.cache_enabled())
 }
 
 pub fn execute(args: RunArgs, settings: &rustlab_config::UserSettings) -> Result<()> {
@@ -102,11 +104,11 @@ pub fn execute(args: RunArgs, settings: &rustlab_config::UserSettings) -> Result
         std::env::set_current_dir(dir).with_context(|| format!("failed to chdir to {:?}", dir))?;
     }
 
-    rustlab_script::set_host_persistent_cache(Some(persistent_cache_choice(
+    rustlab_script::set_host_persistent_cache_policy(persistent_cache_policy(
         args.cache,
         args.no_cache,
         settings,
-    )));
+    ));
 
     let plot_mode = args.plot.unwrap_or_else(|| {
         if settings.viewer_auto_connect() {

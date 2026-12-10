@@ -89,10 +89,22 @@ pub struct Evaluator {
     /// on this. Defaults to inactive — `cache enable` opens a store.
     pub(crate) cache_registry: CacheRegistry,
     /// When false, `cache enable` prints a notice and does not open or
-    /// create a store. Library evaluators default to true (host policy
-    /// unset). The CLI and notebook binaries set the host policy, and
-    /// notebook execution forces false unless that policy is allow.
+    /// create a store — unless [`Self::interactive_cache_opt_in`] is set
+    /// and the host did not force the cache off. Library evaluators
+    /// default to true (host policy unset). The CLI and notebook
+    /// binaries set the host policy, and notebook execution forces
+    /// false unless that policy is allow.
     persistent_cache_permitted: bool,
+    /// When true, `cache enable` always prints the disabled notice and
+    /// never opens a store — even from an interactive REPL prompt.
+    /// Installed by `--no-cache` ([`crate::PersistentCachePolicy::ForcedOff`]).
+    persistent_cache_forced_off: bool,
+    /// When true, a soft-denied `cache enable` (default / rc false)
+    /// counts as the user's explicit opt-in and opens the store. The
+    /// interactive REPL sets this around statements typed at a TTY
+    /// prompt; `run` of a script file clears it for the duration of the
+    /// file. Piped (non-TTY) stdin leaves it false.
+    interactive_cache_opt_in: bool,
     /// Memoized canonical entry ids — Phase 7 (Option 3) rename-
     /// invariant function identity hashes. Populated lazily by the
     /// dispatcher; cleared en bloc on every `FunctionDef` so a
@@ -155,6 +167,8 @@ impl Evaluator {
             // session.
             cache_registry: self.cache_registry.clone(),
             persistent_cache_permitted: self.persistent_cache_permitted,
+            persistent_cache_forced_off: self.persistent_cache_forced_off,
+            interactive_cache_opt_in: self.interactive_cache_opt_in,
             cached_entry_ids: self.cached_entry_ids.clone(),
             // Share the same cancel flag — a snapshot restored mid-render
             // should still observe a preemption signal.
@@ -189,6 +203,7 @@ impl Evaluator {
         env.insert("false".to_string(), Value::Bool(false));
         env.insert("stdin".to_string(), Value::Stdin);
 
+        let policy = crate::cache_host::host_persistent_cache_policy();
         Self {
             env,
             builtins: BuiltinRegistry::with_defaults(),
@@ -200,7 +215,10 @@ impl Evaluator {
             number_format: value::default_number_format(),
             current_line: 0,
             cache_registry: CacheRegistry::new(),
-            persistent_cache_permitted: crate::cache_host::host_persistent_cache().unwrap_or(true),
+            // Unset (library) and Allowed → permitted; Denied / ForcedOff → not.
+            persistent_cache_permitted: policy.is_permitted(),
+            persistent_cache_forced_off: policy.is_forced_off(),
+            interactive_cache_opt_in: false,
             cached_entry_ids: HashMap::new(),
             cancel: None,
             widget_values: None,
@@ -278,8 +296,38 @@ impl Evaluator {
 
     /// Allow or refuse `cache enable`. A refusal returns before any path
     /// check or `Store::open`, so the process does not create `cache.db`.
+    /// Soft deny only — use [`Self::set_persistent_cache_forced_off`] for
+    /// `--no-cache` (interactive prompt cannot override that).
     pub fn set_persistent_cache_permitted(&mut self, permitted: bool) {
         self.persistent_cache_permitted = permitted;
+    }
+
+    /// `true` when `cache enable` is currently allowed without needing
+    /// an interactive override.
+    pub fn persistent_cache_is_permitted(&self) -> bool {
+        self.persistent_cache_permitted
+    }
+
+    /// Hard-deny `cache enable` (the `--no-cache` CLI flag). Wins over
+    /// interactive REPL typing and soft permit.
+    pub fn set_persistent_cache_forced_off(&mut self, forced: bool) {
+        self.persistent_cache_forced_off = forced;
+        if forced {
+            self.persistent_cache_permitted = false;
+        }
+    }
+
+    /// Mark the next statements as typed at an interactive REPL prompt.
+    /// Soft-denied `cache enable` then opts the session in. Clear after
+    /// the prompt buffer is done; `exec_run_path` clears it while a
+    /// script file runs.
+    pub fn set_interactive_cache_opt_in(&mut self, on: bool) {
+        self.interactive_cache_opt_in = on;
+    }
+
+    /// Whether the interactive-prompt opt-in flag is currently set.
+    pub fn interactive_cache_opt_in_is_set(&self) -> bool {
+        self.interactive_cache_opt_in
     }
 
     /// `true` iff a call to a user fn named `name` would be routed
@@ -4562,6 +4610,9 @@ impl Evaluator {
             current_line: self.current_line,
             cache_registry: self.cache_registry.clone(),
             persistent_cache_permitted: self.persistent_cache_permitted,
+            persistent_cache_forced_off: self.persistent_cache_forced_off,
+            // Workers never inherit interactive prompt opt-in.
+            interactive_cache_opt_in: false,
             cached_entry_ids: self.cached_entry_ids.clone(),
             cancel: self.cancel.clone(),
             widget_values: self.widget_values.clone(),
@@ -4632,13 +4683,27 @@ impl Evaluator {
     }
 
     fn cache_enable(&mut self, path: Option<&str>) -> Result<(), ScriptError> {
-        if !self.persistent_cache_permitted {
-            // Before path_jail and Store::open: a denied host must not
-            // stat or create `.rustlab/` (or any named store path).
+        if self.persistent_cache_forced_off {
+            // `--no-cache`: refuse before any filesystem access, even
+            // when the statement was typed at an interactive prompt.
             output::script_println(
                 "cache: disabled (off by default; pass --cache or set [cache] enabled = true)",
             );
             return Ok(());
+        }
+        if !self.persistent_cache_permitted {
+            if self.interactive_cache_opt_in {
+                // Typed at an interactive REPL prompt → explicit opt-in
+                // for the rest of this session (beats rc default false).
+                self.persistent_cache_permitted = true;
+            } else {
+                // Before path_jail and Store::open: a denied host must not
+                // stat or create `.rustlab/` (or any named store path).
+                output::script_println(
+                    "cache: disabled (off by default; pass --cache or set [cache] enabled = true)",
+                );
+                return Ok(());
+            }
         }
         let path = match path {
             Some(p) => p,

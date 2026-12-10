@@ -2679,7 +2679,9 @@ The `cache` statement opts a notebook into a SQLite-backed function
 result cache. The file is not created unless the host opts in:
 `rustlab-notebook render --cache`, `rustlab-notebook watch --cache`,
 or `[cache] enabled = true` in the user rc. `--no-cache` overrides a
-true rc key. With the default (off), `cache enable` prints
+true rc key. (Interactive REPL typing of `cache enable` is a separate
+opt-in for TTY `rustlab repl` sessions; it does not apply to notebook
+render/watch.) With the default (off), `cache enable` prints
 `cache: disabled` and the notebook runs uncached; nothing under
 `.rustlab/` is created. Place the statement at the top of a notebook
 and render with `--cache`:

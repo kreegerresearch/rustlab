@@ -692,10 +692,9 @@ fn apply_cache_policy(cache: bool, no_cache: bool, settings: &UserSettings) {
     } else {
         None
     };
-    rustlab_script::set_host_persistent_cache(Some(rustlab_script::resolve_persistent_cache(
-        cli,
-        settings.cache_enabled(),
-    )));
+    rustlab_script::set_host_persistent_cache_policy(
+        rustlab_script::resolve_persistent_cache_policy(cli, settings.cache_enabled()),
+    );
 }
 
 fn parse_linter_override(s: &str) -> Result<(String, PathBuf), String> {
@@ -721,7 +720,13 @@ fn main() {
     };
     // Default for validate/check and any path that does not take the flags.
     // Render and watch override this from `--cache` / `--no-cache`.
-    rustlab_script::set_host_persistent_cache(Some(settings.cache_enabled()));
+    rustlab_script::set_host_persistent_cache_policy(
+        if settings.cache_enabled() {
+            rustlab_script::PersistentCachePolicy::Allowed
+        } else {
+            rustlab_script::PersistentCachePolicy::Denied
+        },
+    );
     match cli.command {
         Command::Watch {
             input,

@@ -816,11 +816,18 @@ pub const HELP: &[HelpEntry] = &[
                  (so a typo like `cache list` errors loudly instead of silently opening\n\
                  a new store file called `list`). Quoted strings are always paths.\n\n\
                  With no path, `cache enable` uses .rustlab/cache.db relative to CWD.\n\
-                 The store stays closed unless the host opts in: `rustlab run --cache`,\n\
-                 `rustlab repl --cache`, `rustlab-notebook render --cache`,\n\
+                 Scripts and notebooks stay closed unless the host opts in:\n\
+                 `rustlab run --cache`, `rustlab-notebook render --cache`,\n\
                  `watch --cache`, or `[cache] enabled = true` in ~/.rustlabrc.\n\
-                 `--no-cache` forces it off even when that key is true. With the\n\
-                 default, `cache enable` prints `cache: disabled` and creates no file.\n\
+                 In an interactive `rustlab repl` (TTY stdin), typing `cache enable`\n\
+                 at the prompt is itself an opt-in and opens the store (prints\n\
+                 `cache: active (<path>)`); that beats `[cache] enabled = false`.\n\
+                 Piped (non-TTY) stdin into the REPL is treated like a script.\n\
+                 A `run file.rlab` from the REPL does not inherit typed opt-in for\n\
+                 that file's own `cache enable`. `--no-cache` forces it off even\n\
+                 when the rc key is true or the user types `cache enable`.\n\
+                 With soft deny, `cache enable` prints `cache: disabled` and creates\n\
+                 no file.\n\
                  Once a store is open, every call to an in-scope user function consults\n\
                  the cache; misses with serialisable results are stored, and matching\n\
                  future calls return the stored value without recomputing.\n\n\
@@ -2885,13 +2892,18 @@ pub fn execute(args: ReplArgs, settings: &rustlab_config::UserSettings) -> Resul
         .build();
     let mut rl = Editor::with_config(config)?;
     rl.set_helper(Some(ReplHelper::new()));
-    rustlab_script::set_host_persistent_cache(Some(super::run::persistent_cache_choice(
+    rustlab_script::set_host_persistent_cache_policy(super::run::persistent_cache_policy(
         args.cache,
         args.no_cache,
         settings,
-    )));
+    ));
     let mut ev = Evaluator::new();
     ev.color_output = color::is_color_enabled();
+    // Typed `cache enable` at a real TTY prompt counts as explicit
+    // opt-in (soft deny / rc false). Piped stdin is not a TTY, so it
+    // keeps the script-style soft deny.
+    let interactive_cache =
+        std::io::IsTerminal::is_terminal(&std::io::stdin());
 
     connect_viewer_at_startup(&args, settings);
 
@@ -2970,6 +2982,8 @@ pub fn execute(args: ReplArgs, settings: &rustlab_config::UserSettings) -> Resul
                 // run <file>
                 // Outside a path jail the evaluator moves to the script
                 // directory for the call and restores the previous one.
+                // Interactive cache opt-in does not apply inside the file
+                // (exec_run_path clears the flag for the duration).
                 if let Some(path) = trimmed.strip_prefix("run ") {
                     let path = path.trim();
                     if let Err(e) = ev.exec_run_path(path) {
@@ -3073,6 +3087,7 @@ pub fn execute(args: ReplArgs, settings: &rustlab_config::UserSettings) -> Resul
 
                 match lexer::tokenize(&source).and_then(|tokens| parser::parse(tokens)) {
                     Ok(stmts) => {
+                        ev.set_interactive_cache_opt_in(interactive_cache);
                         for stmt in &stmts {
                             if let Err(e) = ev.exec_stmt(stmt) {
                                 let stop = matches!(
@@ -3086,6 +3101,7 @@ pub fn execute(args: ReplArgs, settings: &rustlab_config::UserSettings) -> Resul
                                 }
                             }
                         }
+                        ev.set_interactive_cache_opt_in(false);
                         with_repl_editor(|rl| {
                             if let Some(h) = rl.helper_mut() {
                                 h.sync(&ev);

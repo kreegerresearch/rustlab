@@ -58,7 +58,11 @@ mod tests;
 #[cfg(test)]
 mod testutil;
 
-pub use cache_host::{host_persistent_cache, resolve_persistent_cache, set_host_persistent_cache};
+pub use cache_host::{
+    host_persistent_cache, host_persistent_cache_policy, resolve_persistent_cache,
+    resolve_persistent_cache_policy, set_host_persistent_cache, set_host_persistent_cache_policy,
+    PersistentCachePolicy,
+};
 pub use error::ScriptError;
 pub use eval::line_io::{
     classify_keyboard_line, clear_keyboard_handler, clear_keyboard_line_reader,
