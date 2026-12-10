@@ -1,6 +1,5 @@
-//! Notebook renders do not create `.rustlab/cache.db` unless the user
-//! opts in with `--cache` or `[cache] enabled = true`. `--no-cache`
-//! overrides the config key.
+//! Notebook renders honor explicit `cache enable` even when the rc
+//! default is off. Only `--no-cache` blocks it.
 
 use std::path::Path;
 use std::process::{Command, Output};
@@ -25,6 +24,20 @@ function y = id(x)
 end
 a = id(4)
 b = id(4)
+cache status
+```
+";
+
+const NOTE_DISABLE: &str = "\
+# Cache disable
+
+```rustlab
+cache enable
+function y = id(x)
+  y = x
+end
+a = id(4)
+cache disable
 cache status
 ```
 ";
@@ -55,8 +68,9 @@ fn assert_ok(out: &Output) {
 }
 
 #[test]
-fn default_render_does_not_create_cache_db() {
+fn explicit_enable_creates_store_with_rc_false() {
     let home = tempfile::tempdir().unwrap();
+    std::fs::write(home.path().join(".rustlabrc"), "[cache]\nenabled = false\n").unwrap();
     let work = tempfile::tempdir().unwrap();
     let note = work.path().join("note.md");
     std::fs::write(&note, NOTE).unwrap();
@@ -66,12 +80,12 @@ fn default_render_does_not_create_cache_db() {
     assert_ok(&out);
     let page = std::fs::read_to_string(&html).unwrap();
     assert!(
-        page.contains("cache: disabled"),
-        "rendered page should show the disabled notice"
+        page.contains("cache: active"),
+        "rendered page should show the store as active"
     );
     assert!(
-        !work.path().join(".rustlab").exists(),
-        "default notebook render must not create .rustlab/"
+        work.path().join(".rustlab/cache.db").is_file(),
+        "explicit enable must create .rustlab/cache.db next to the notebook"
     );
 }
 
@@ -97,7 +111,7 @@ fn cache_flag_creates_the_store() {
 }
 
 #[test]
-fn no_cache_overrides_config_enabled() {
+fn no_cache_blocks_explicit_enable() {
     let home = tempfile::tempdir().unwrap();
     std::fs::write(home.path().join(".rustlabrc"), "[cache]\nenabled = true\n").unwrap();
     let work = tempfile::tempdir().unwrap();
@@ -107,8 +121,39 @@ fn no_cache_overrides_config_enabled() {
 
     let out = render(home.path(), &note, &html, &["--no-cache"]);
     assert_ok(&out);
+    let page = std::fs::read_to_string(&html).unwrap();
+    assert!(
+        page.contains("cache: disabled"),
+        "rendered page should show the disabled notice under --no-cache"
+    );
     assert!(
         !work.path().join(".rustlab").exists(),
         "--no-cache must override [cache] enabled = true"
+    );
+}
+
+#[test]
+fn disable_overrides_rc_enabled_true() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(home.path().join(".rustlabrc"), "[cache]\nenabled = true\n").unwrap();
+    let work = tempfile::tempdir().unwrap();
+    let note = work.path().join("note.md");
+    std::fs::write(&note, NOTE_DISABLE).unwrap();
+    let html = work.path().join("note.html");
+
+    let out = render(home.path(), &note, &html, &[]);
+    assert_ok(&out);
+    let page = std::fs::read_to_string(&html).unwrap();
+    assert!(
+        page.contains("cache: active"),
+        "enable should open first:\n{page}"
+    );
+    assert!(
+        page.contains("cache: off"),
+        "disable should leave status off:\n{page}"
+    );
+    assert!(
+        work.path().join(".rustlab/cache.db").is_file(),
+        "disable preserves the DB file"
     );
 }

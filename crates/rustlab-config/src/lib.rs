@@ -210,11 +210,12 @@ pub struct NotebookSettings {
     pub git_diff: Option<bool>,
 }
 
-/// `[cache]` — SQLite persistent function cache. Off unless `enabled` is true.
+/// `[cache]` — SQLite persistent function cache starting preference.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CacheSettings {
-    /// `[cache] enabled`. Missing or `false` keeps `cache enable` from
-    /// creating or opening a store. `--cache` / `--no-cache` override this.
+    /// `[cache] enabled`. Missing or `false` is starting-off. An explicit
+    /// `cache enable` still opens a store; `--no-cache` blocks it.
+    /// `--cache` is the same starting-on preference as `true` here.
     pub enabled: Option<bool>,
 }
 
@@ -289,8 +290,7 @@ impl UserSettings {
         self.viewer.auto_connect.unwrap_or(false)
     }
 
-    /// `[cache] enabled`. Missing key stays off, so `cache enable` does
-    /// not create `cache.db` unless the user opts in.
+    /// `[cache] enabled` starting preference. Missing key stays off.
     pub fn cache_enabled(&self) -> bool {
         self.cache.enabled.unwrap_or(false)
     }

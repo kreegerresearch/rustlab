@@ -26,8 +26,8 @@
 # Not this file:
 #   ~/.rustlab_history     — REPL command history (readline)
 #   .rustlab/cache.db      — per-project persistent function cache
-#                          (created only when [cache] enabled = true
-#                          or the command passes --cache)
+#                          (created by an explicit `cache enable`,
+#                          unless --no-cache blocks it)
 #
 # Project config: rustlab-notebook also reads rustlab.toml from the
 # nearest ancestor of the notebook. The walk stops at the first directory
@@ -96,15 +96,13 @@ theme = "dark"            # mocha | macchiato | frappe | latte (aliases: dark, l
 # git_diff = false
 
 [cache]
-# SQLite function-result cache. Off by default: `cache enable` in a
-# script or notebook does not create or open .rustlab/cache.db (or any
-# other store path) until this is true, or the command passes --cache.
-# Typing `cache enable` at an interactive rustlab repl prompt also opts
-# in for that session (beats enabled = false here). Piped stdin into
-# the REPL does not. --no-cache on rustlab run / repl and
-# rustlab-notebook render / watch forces it off even when this key is
-# true or the user types cache enable. The in-memory notebook prefix
-# cache is separate and is not controlled here.
+# SQLite function-result cache. This key is only the DEFAULT / starting
+# preference. Off by default. An explicit `cache enable` (scripts,
+# notebooks, piped stdin, REPL) opens .rustlab/cache.db or a named path
+# even when this is false. `cache disable` / `cache off` closes the store
+# even when this is true. --cache sets the same starting-on preference;
+# --no-cache forces it off and blocks enable. The in-memory notebook
+# prefix cache is separate and is not controlled here.
 enabled = false
 
 [repl]

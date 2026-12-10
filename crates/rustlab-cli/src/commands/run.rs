@@ -52,22 +52,22 @@ pub struct RunArgs {
     #[arg(long, value_name = "NAME")]
     pub viewer_name: Option<String>,
 
-    /// Let `cache enable` open or create the SQLite function cache.
-    /// Overrides `[cache] enabled = false`. Off unless this flag or the
-    /// rc key is set.
+    /// Starting preference on for the SQLite function cache (same as
+    /// `[cache] enabled = true`). An explicit `cache enable` opens the
+    /// store even without this flag.
     #[arg(long, conflicts_with = "no_cache")]
     pub cache: bool,
 
-    /// Do not open the SQLite function cache, even when `[cache] enabled`
-    /// is true. `cache enable` in the script then does not touch the disk.
+    /// Hard-deny the SQLite function cache. `cache enable` in the
+    /// script then prints the disabled notice and does not touch disk.
     #[arg(long, conflicts_with = "cache")]
     pub no_cache: bool,
 }
 
-/// `--cache` forces the SQLite store on, `--no-cache` forces it off
-/// (hard deny), and neither flag follows `[cache] enabled` (default
-/// soft deny). Soft deny lets an interactive REPL typed `cache enable`
-/// opt in; hard deny does not.
+/// Resolve the host starting preference. `--no-cache` → ForcedOff;
+/// `--cache` or `[cache] enabled = true` → Allowed; otherwise soft
+/// Denied. An explicit `cache enable` in the script still opens a
+/// store under Denied; only ForcedOff blocks it.
 pub(crate) fn persistent_cache_policy(
     cache: bool,
     no_cache: bool,

@@ -6122,28 +6122,19 @@ The `cache` statement opts a session into a SQLite-backed persistent cache:
 once enabled, every call to an in-scope user function consults the store,
 and misses with serialisable results are saved for next time.
 
-The store is **off unless opted in**. A script or notebook that says
-`cache enable` does not create or open `.rustlab/cache.db` (and does
-not touch any other cache path) until one of these is set:
+The store starts **off** by default. `[cache] enabled = true` and
+`--cache` set only the **starting preference**. An explicit
+`cache enable` (or `cache enable "path"` / `cache "path"`) opens the
+store everywhere — scripts (`rustlab run`), files run from the REPL,
+piped non-TTY stdin, notebooks (render/watch), and the interactive
+REPL — and prints `cache: active (<path>)`. `cache disable` /
+`cache off` closes it even when the rc default is on.
 
-- `rustlab run --cache`, `rustlab repl --cache`
-- `rustlab-notebook render --cache`, `rustlab-notebook watch --cache`
-- `[cache] enabled = true` in `~/.rustlabrc` or
-  `$XDG_CONFIG_HOME/rustlab/config.toml`
-- Typing `cache enable` (or `cache enable "path"` / `cache "path"`) at
-  an **interactive** `rustlab repl` prompt (stdin is a TTY). That typed
-  command is itself an opt-in for the rest of the session and beats
-  `[cache] enabled = false`. It prints `cache: active (<path>)` when
-  the store opens.
+Precedence (high → low): `--no-cache` → explicit `cache enable` /
+`cache disable` → `--cache` / rc `[cache] enabled` → built-in
+default off.
 
-Precedence (high → low): CLI `--cache` / `--no-cache` → typed REPL
-`cache enable` → rc `[cache] enabled` → default off.
-
-`--no-cache` forces the store off even when the rc key is true or the
-user types `cache enable` at the prompt. Piped (non-TTY) stdin into
-`rustlab repl` is treated like a script: soft deny stays soft deny.
-A `run file.rlab` from the REPL does not treat that file's `cache enable`
-as typed opt-in. With the host soft-denied, `cache enable` prints
+Only `--no-cache` blocks enable. Then `cache enable` prints
 
 ```
 cache: disabled (off by default; pass --cache or set [cache] enabled = true)
@@ -6199,10 +6190,10 @@ cache).
 
 | Form | Effect |
 |------|--------|
-| `cache enable` | Open or create the per-project store at `.rustlab/cache.db`, if opted in (`--cache`, `[cache] enabled = true`, or a typed interactive REPL command). Otherwise print `cache: disabled` and leave the filesystem alone |
-| `cache enable "path.rcache"` | Open or create a user-named store at `path.rcache`, under the same opt-in as `cache enable`. With soft deny / `--no-cache`, this does not create the file either |
+| `cache enable` | Open or create the per-project store at `.rustlab/cache.db`. Overrides an rc / `--cache` starting preference of off. With `--no-cache`, print `cache: disabled` and leave the filesystem alone |
+| `cache enable "path.rcache"` | Open or create a user-named store at `path.rcache`, same override rules as `cache enable` |
 | `cache "path.rcache"` | Sugar for `cache enable "path.rcache"` |
-| `cache off` | Close the active store (DB rows preserved on disk) |
+| `cache off` / `cache disable` | Close the active store (DB rows preserved on disk), even when the rc default is on |
 | `cache add file "helpers.rlab"` | Source a `.rlab` file and register each top-level function as cacheable |
 | `cache add function expensive` | Register an already-defined function for caching |
 | `cache add function f1, f2, f3` | Same, comma-separated list |
@@ -6298,8 +6289,7 @@ over NFS; pick a local path if your project is on a network mount.
 ### Example
 
 ```
-% opt in: rustlab run --cache, [cache] enabled = true, or type this
-% at an interactive rustlab repl prompt
+% explicit enable opens the store (rc / --cache are only the starting preference)
 cache enable                          % opens .rustlab/cache.db; prints cache: active (…)
 
 function y = expensive(x)

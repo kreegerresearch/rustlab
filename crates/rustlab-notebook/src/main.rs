@@ -242,12 +242,12 @@ enum Command {
         /// rustlab.toml `[site] stylesheets`.
         #[arg(long = "stylesheet", value_name = "URL", action = clap::ArgAction::Append)]
         stylesheets: Vec<String>,
-        /// Let `cache enable` open or create the SQLite function cache.
-        /// Overrides `[cache] enabled = false`.
+        /// Starting preference on for the SQLite function cache (same as
+        /// `[cache] enabled = true`). An explicit `cache enable` opens the
+        /// store even without this flag.
         #[arg(long, conflicts_with = "no_cache")]
         cache: bool,
-        /// Do not open the SQLite function cache, even when `[cache] enabled`
-        /// is true.
+        /// Hard-deny the SQLite function cache. Blocks `cache enable`.
         #[arg(long, conflicts_with = "cache")]
         no_cache: bool,
     },
@@ -487,12 +487,12 @@ enum Command {
         /// rustlab.toml `[site] stylesheets`.
         #[arg(long = "stylesheet", value_name = "URL", action = clap::ArgAction::Append)]
         stylesheets: Vec<String>,
-        /// Let `cache enable` open or create the SQLite function cache.
-        /// Overrides `[cache] enabled = false`.
+        /// Starting preference on for the SQLite function cache (same as
+        /// `[cache] enabled = true`). An explicit `cache enable` opens the
+        /// store even without this flag.
         #[arg(long, conflicts_with = "no_cache")]
         cache: bool,
-        /// Do not open the SQLite function cache, even when `[cache] enabled`
-        /// is true.
+        /// Hard-deny the SQLite function cache. Blocks `cache enable`.
         #[arg(long, conflicts_with = "cache")]
         no_cache: bool,
     },

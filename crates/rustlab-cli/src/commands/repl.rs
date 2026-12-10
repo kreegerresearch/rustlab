@@ -653,7 +653,7 @@ pub const HELP: &[HelpEntry] = &[
     HelpEntry { name: "history", brief: "Show previously entered commands",
         detail: "history        — list every remembered command, oldest first\nhistory <n>    — list only the last n commands\nhistory clear  — forget the whole history\n\n  Lines are numbered 1..N over what is currently remembered. The list\n  spans earlier sessions: the REPL loads ~/.rustlab_history on start\n  and writes it back on a clean exit, keeping the most recent 1000\n  lines (override with `[repl] history_limit` in ~/.rustlabrc).\n  The file is owner-only (mode 0600). Prompts can contain secrets, so\n  `[repl] history = false` or RUSTLAB_NO_HISTORY=1 skips both the load\n  and the save; `history` then lists only this process. The environment\n  variable forces history off even when the rc key is true.\n  input and fgetl lines are not recorded. keyboard lines are.\n  After `history clear` that saved file is emptied too, on the\n  next clean exit (when history is on).\n\n  To recall a line rather than just read it, use the up/down arrows or\n  Ctrl+R (reverse search) — both draw on the same history.\n\nExample:\n  history 5      % the last five lines" },
     HelpEntry { name: "rustlabrc", brief: "User-global settings file (~/.rustlabrc or XDG)",
-        detail: "Optional TOML config — not a startup script. First existing file wins:\n\n  1. $XDG_CONFIG_HOME/rustlab/config.toml   (XDG home defaults to ~/.config)\n  2. ~/.rustlabrc\n  3. built-in defaults (missing file is OK)\n\n  Do not confuse this with ~/.rustlab_history (REPL command history) or\n  the project cache at .rustlab/cache.db. The file is never executed.\n  rustlab-notebook also reads a project rustlab.toml (nearest ancestor of\n  the notebook; only [notebook] theme, theme_dir, jail_root, and\n  file_browser), which beats this file.\n\n  Precedence (high → low): CLI flags > in-script / REPL commands > rc >\n  built-in defaults. Unknown keys warn once and are ignored; invalid\n  values abort with the file path and key, except [notebook] code,\n  which warns once and falls back to open.\n\nExample ~/.rustlabrc:\n  [display]\n  format = \"commas\"          % short | long | shortE | longE | shortG | longG | hex | commas | scientific\n\n  [plot]\n  theme = \"dark\"             % mocha | macchiato | frappe | latte (dark, light)\n  default_axis = \"ij\"        % ij | xy\n\n  [notebook]\n  theme = \"dark\"             % rustlab-notebook default: a builtin or a theme file name\n  code = \"open\"              % open | collapsed (source disclosure)\n\n  [repl]\n  history_limit = 1000\n  history = true             % false skips ~/.rustlab_history\n\n  [cache]\n  enabled = false            % true lets `cache enable` open .rustlab/cache.db\n\n  [viewer]\n  auto_connect = false       % REPL / rustlab run without --plot\n  name = \"work\"              % rustlab-viewer --name\n\n  Full example: docs/rustlabrc.example.toml" },
+        detail: "Optional TOML config — not a startup script. First existing file wins:\n\n  1. $XDG_CONFIG_HOME/rustlab/config.toml   (XDG home defaults to ~/.config)\n  2. ~/.rustlabrc\n  3. built-in defaults (missing file is OK)\n\n  Do not confuse this with ~/.rustlab_history (REPL command history) or\n  the project cache at .rustlab/cache.db. The file is never executed.\n  rustlab-notebook also reads a project rustlab.toml (nearest ancestor of\n  the notebook; only [notebook] theme, theme_dir, jail_root, and\n  file_browser), which beats this file.\n\n  Precedence (high → low): CLI flags > in-script / REPL commands > rc >\n  built-in defaults. Unknown keys warn once and are ignored; invalid\n  values abort with the file path and key, except [notebook] code,\n  which warns once and falls back to open.\n\nExample ~/.rustlabrc:\n  [display]\n  format = \"commas\"          % short | long | shortE | longE | shortG | longG | hex | commas | scientific\n\n  [plot]\n  theme = \"dark\"             % mocha | macchiato | frappe | latte (dark, light)\n  default_axis = \"ij\"        % ij | xy\n\n  [notebook]\n  theme = \"dark\"             % rustlab-notebook default: a builtin or a theme file name\n  code = \"open\"              % open | collapsed (source disclosure)\n\n  [repl]\n  history_limit = 1000\n  history = true             % false skips ~/.rustlab_history\n\n  [cache]\n  enabled = false            % starting preference only; `cache enable` still opens\n\n  [viewer]\n  auto_connect = false       % REPL / rustlab run without --plot\n  name = \"work\"              % rustlab-viewer --name\n\n  Full example: docs/rustlabrc.example.toml" },
     // Math (additional)
     HelpEntry { name: "atan2", brief: "Two-argument inverse tangent  atan2(y, x)",
         detail: "atan2(y, x)  — angle in radians in the range (-π, π]\n  Element-wise; accepts scalars, vectors, or matrices.\n  atan2(1, 1)   →  π/4\n  atan2(0, -1)  →  π" },
@@ -803,7 +803,7 @@ pub const HELP: &[HelpEntry] = &[
     // Persistent function-result cache
     HelpEntry { name: "cache", brief: "Skip recomputes — persistent function-result cache that survives restarts",
         detail: "cache enable [path]               — open or create a cache store\n\
-                 cache off                         — close the active store\n\
+                 cache off / cache disable         — close the active store\n\
                  cache add file <path>             — source a .rlab file and register its\n                                     functions as cacheable\n\
                  cache add function name[, ...]    — register one or more already-defined\n                                     functions for caching\n\
                  cache remove function name        — drop a function from scope (keeps DB rows)\n\
@@ -816,18 +816,14 @@ pub const HELP: &[HelpEntry] = &[
                  (so a typo like `cache list` errors loudly instead of silently opening\n\
                  a new store file called `list`). Quoted strings are always paths.\n\n\
                  With no path, `cache enable` uses .rustlab/cache.db relative to CWD.\n\
-                 Scripts and notebooks stay closed unless the host opts in:\n\
-                 `rustlab run --cache`, `rustlab-notebook render --cache`,\n\
-                 `watch --cache`, or `[cache] enabled = true` in ~/.rustlabrc.\n\
-                 In an interactive `rustlab repl` (TTY stdin), typing `cache enable`\n\
-                 at the prompt is itself an opt-in and opens the store (prints\n\
-                 `cache: active (<path>)`); that beats `[cache] enabled = false`.\n\
-                 Piped (non-TTY) stdin into the REPL is treated like a script.\n\
-                 A `run file.rlab` from the REPL does not inherit typed opt-in for\n\
-                 that file's own `cache enable`. `--no-cache` forces it off even\n\
-                 when the rc key is true or the user types `cache enable`.\n\
-                 With soft deny, `cache enable` prints `cache: disabled` and creates\n\
-                 no file.\n\
+                 `[cache] enabled` / `--cache` set only the starting preference.\n\
+                 An explicit `cache enable` / `cache enable \"path\"` / `cache \"path\"`\n\
+                 opens the store everywhere (scripts, notebooks, piped stdin, REPL)\n\
+                 and prints `cache: active (<path>)`. `cache off` / `cache disable`\n\
+                 closes it even when the rc default is on. Only `--no-cache` blocks\n\
+                 enable (then `cache enable` prints `cache: disabled` and creates\n\
+                 no file). Precedence: --no-cache > enable/disable > --cache/rc >\n\
+                 default off.\n\
                  Once a store is open, every call to an in-scope user function consults\n\
                  the cache; misses with serialisable results are stored, and matching\n\
                  future calls return the stored value without recomputing.\n\n\
@@ -2756,13 +2752,13 @@ pub struct ReplArgs {
     #[arg(long, value_name = "NAME", requires = "viewer")]
     pub viewer_name: Option<String>,
 
-    /// Let `cache enable` open or create the SQLite function cache.
-    /// Overrides `[cache] enabled = false`.
+    /// Starting preference on for the SQLite function cache (same as
+    /// `[cache] enabled = true`). An explicit `cache enable` opens the
+    /// store even without this flag.
     #[arg(long, conflicts_with = "no_cache")]
     pub cache: bool,
 
-    /// Do not open the SQLite function cache, even when `[cache] enabled`
-    /// is true.
+    /// Hard-deny the SQLite function cache. Blocks `cache enable`.
     #[arg(long, conflicts_with = "cache")]
     pub no_cache: bool,
 }
@@ -2899,11 +2895,6 @@ pub fn execute(args: ReplArgs, settings: &rustlab_config::UserSettings) -> Resul
     ));
     let mut ev = Evaluator::new();
     ev.color_output = color::is_color_enabled();
-    // Typed `cache enable` at a real TTY prompt counts as explicit
-    // opt-in (soft deny / rc false). Piped stdin is not a TTY, so it
-    // keeps the script-style soft deny.
-    let interactive_cache =
-        std::io::IsTerminal::is_terminal(&std::io::stdin());
 
     connect_viewer_at_startup(&args, settings);
 
@@ -3087,7 +3078,6 @@ pub fn execute(args: ReplArgs, settings: &rustlab_config::UserSettings) -> Resul
 
                 match lexer::tokenize(&source).and_then(|tokens| parser::parse(tokens)) {
                     Ok(stmts) => {
-                        ev.set_interactive_cache_opt_in(interactive_cache);
                         for stmt in &stmts {
                             if let Err(e) = ev.exec_stmt(stmt) {
                                 let stop = matches!(
@@ -3101,7 +3091,6 @@ pub fn execute(args: ReplArgs, settings: &rustlab_config::UserSettings) -> Resul
                                 }
                             }
                         }
-                        ev.set_interactive_cache_opt_in(false);
                         with_repl_editor(|rl| {
                             if let Some(h) = rl.helper_mut() {
                                 h.sync(&ev);

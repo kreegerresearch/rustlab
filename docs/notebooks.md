@@ -2676,15 +2676,13 @@ See `docs/functions.md` → Cell Arrays for full reference.
 ## Persistent function cache
 
 The `cache` statement opts a notebook into a SQLite-backed function
-result cache. The file is not created unless the host opts in:
-`rustlab-notebook render --cache`, `rustlab-notebook watch --cache`,
-or `[cache] enabled = true` in the user rc. `--no-cache` overrides a
-true rc key. (Interactive REPL typing of `cache enable` is a separate
-opt-in for TTY `rustlab repl` sessions; it does not apply to notebook
-render/watch.) With the default (off), `cache enable` prints
-`cache: disabled` and the notebook runs uncached; nothing under
-`.rustlab/` is created. Place the statement at the top of a notebook
-and render with `--cache`:
+result cache. `[cache] enabled` / `--cache` are only the starting
+preference. An explicit `cache enable` in the notebook opens
+`.rustlab/cache.db` (or a named path) even when the rc default is
+off. Only `--no-cache` blocks it — then `cache enable` prints
+`cache: disabled` and the notebook runs uncached. `cache disable`
+closes the store even when the rc default is on. Place the statement
+at the top of a notebook:
 
 ````markdown
 ```rustlab
@@ -2754,12 +2752,10 @@ function cache speeds up across sessions.
 
 ### Storage
 
-With the host opted in, `cache enable` with no path opens
-`.rustlab/cache.db` relative to the notebook's working directory. The
-workspace `.gitignore` excludes `.rustlab/` by default. To ship a
-notebook with a warm cache, use a named store and commit it explicitly
-(the render or watch that fills it still needs `--cache` or
-`[cache] enabled = true`):
+`cache enable` with no path opens `.rustlab/cache.db` relative to the
+notebook's working directory (unless `--no-cache`). The workspace
+`.gitignore` excludes `.rustlab/` by default. To ship a notebook with
+a warm cache, use a named store and commit it explicitly:
 
 ````markdown
 ```rustlab

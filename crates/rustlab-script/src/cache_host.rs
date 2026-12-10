@@ -1,19 +1,18 @@
-//! Process-wide permission for the SQLite persistent function cache.
+//! Process-wide starting preference for the SQLite persistent function
+//! cache.
 //!
-//! `cache enable` opens or creates a store only when this policy allows
-//! it. The CLI and notebook binaries set the policy from `--cache` /
-//! `--no-cache` and `[cache] enabled` before they build an evaluator.
-//! A library [`crate::Evaluator`] with the policy unset still allows
-//! `cache enable`, so in-process tests keep working. Notebook execution
-//! treats an unset policy as deny, so a render does not create
-//! `cache.db` unless the binary opted in.
+//! `[cache] enabled` / `--cache` set the host's **default** starting
+//! state (`Allowed` vs soft `Denied`). An explicit `cache enable` (or
+//! `cache enable "path"` / `cache "path"`) opens a store in every host
+//! — scripts, notebooks, piped stdin, and the REPL — unless
+//! `--no-cache` installed [`PersistentCachePolicy::ForcedOff`].
+//! `cache disable` / `cache off` closes an open store even when the
+//! default was `Allowed`.
 //!
-//! Precedence (high → low): CLI flag (`--cache` / `--no-cache`) → a
-//! `cache enable` typed at an interactive REPL prompt → rc
-//! `[cache] enabled` → default off. Soft deny (`Denied`) is what the
-//! default and `enabled = false` install; interactive REPL typing may
-//! override it. `--no-cache` installs [`PersistentCachePolicy::ForcedOff`],
-//! which nothing overrides.
+//! Precedence (high → low): `--no-cache` → explicit `cache enable` /
+//! `cache disable` → `--cache` / rc `[cache] enabled` → built-in
+//! default off. A library [`crate::Evaluator`] with the policy unset
+//! still allows `cache enable` so in-process tests keep working.
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -24,17 +23,19 @@ const FORCED_OFF: u8 = 3;
 
 static HOST: AtomicU8 = AtomicU8::new(UNSET);
 
-/// Host policy for whether `cache enable` may open a store.
+/// Host default for the persistent cache before any `cache enable` /
+/// `cache disable` command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PersistentCachePolicy {
     /// No host installed — library evaluators allow `cache enable`.
     Unset,
-    /// Host opted in (`--cache` or `[cache] enabled = true`).
+    /// Starting preference on (`--cache` or `[cache] enabled = true`).
     Allowed,
-    /// Soft deny (default / `[cache] enabled = false`). Scripts and
-    /// notebooks stay off; an interactive REPL prompt may opt in.
+    /// Starting preference off (default / `[cache] enabled = false`).
+    /// An explicit `cache enable` still opens a store.
     Denied,
-    /// Hard deny (`--no-cache`). Nothing may open a store.
+    /// Hard deny (`--no-cache`). `cache enable` prints the disabled
+    /// notice and never opens a store.
     ForcedOff,
 }
 
@@ -57,7 +58,7 @@ impl PersistentCachePolicy {
         }
     }
 
-    /// `true` when `cache enable` is allowed without an interactive override.
+    /// `true` when the host's starting preference is on (or unset).
     pub fn is_permitted(self) -> bool {
         matches!(self, Self::Allowed | Self::Unset)
     }
@@ -68,10 +69,10 @@ impl PersistentCachePolicy {
     }
 }
 
-/// Install the host policy. `None` restores the unset (library) state.
-/// `Some(true)` lets `cache enable` open a store. `Some(false)` is a
-/// soft deny (scripts refuse; an interactive REPL may still opt in).
-/// Prefer [`set_host_persistent_cache_policy`] when installing
+/// Install the host starting preference. `None` restores the unset
+/// (library) state. `Some(true)` is [`PersistentCachePolicy::Allowed`];
+/// `Some(false)` is soft [`PersistentCachePolicy::Denied`]. Prefer
+/// [`set_host_persistent_cache_policy`] when installing
 /// [`PersistentCachePolicy::ForcedOff`] for `--no-cache`.
 pub fn set_host_persistent_cache(permitted: Option<bool>) {
     let policy = match permitted {
@@ -94,8 +95,9 @@ pub fn host_persistent_cache_policy() -> PersistentCachePolicy {
 
 /// `Some(true)` / `Some(false)` when a host set the policy, `None` when unset.
 ///
-/// Both soft deny and forced-off report as `Some(false)` so existing
-/// notebook code that only checks a bool keeps refusing `cache enable`.
+/// Both soft deny and forced-off report as `Some(false)` (the starting
+/// preference is off). Forced-off is distinguished only via
+/// [`host_persistent_cache_policy`].
 pub fn host_persistent_cache() -> Option<bool> {
     match host_persistent_cache_policy() {
         PersistentCachePolicy::Allowed => Some(true),

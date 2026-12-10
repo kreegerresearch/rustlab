@@ -9,16 +9,18 @@ should re-validate against those entries when upgrading.
 ## 0.3.124
 
 ### Added
-- **Interactive REPL `cache enable` opt-in.** In a TTY `rustlab repl`
-  session, typing `cache enable` / `cache enable "path"` / `cache "path"`
-  at the prompt opens the SQLite store even without `--cache` or
-  `[cache] enabled = true`. The typed command beats an rc
-  `enabled = false`. Confirmation still prints `cache: active (<path>)`.
-  Precedence: CLI `--cache` / `--no-cache` → typed REPL command → rc →
-  default off. Piped (non-TTY) stdin into the REPL stays soft-denied
-  like a script; `run file.rlab` from the REPL does not treat that
-  file's `cache enable` as typed opt-in. `--no-cache` still blocks
-  everything. Scripts, notebooks, and `rustlab run` are unchanged.
+- **Explicit `cache enable` / `cache disable` override the rc default.**
+  `[cache] enabled` and `--cache` are only the starting preference.
+  An explicit `cache enable` / `cache enable "path"` / `cache "path"`
+  opens the SQLite store everywhere — `rustlab run` scripts, files
+  run from the REPL, piped non-TTY stdin, notebooks (render/watch),
+  and the interactive REPL — even when the rc key is false. Confirmation
+  still prints `cache: active (<path>)`. `cache disable` is an alias of
+  `cache off` and closes the store even when the rc default is on.
+  Precedence: `--no-cache` → explicit enable/disable → `--cache` / rc →
+  built-in default off. Only `--no-cache` blocks enable (then
+  `cache enable` prints the existing `cache: disabled …` message and
+  functions always run). Purity checks are unchanged.
 
 ## 0.3.123
 

@@ -1,10 +1,10 @@
-//! Interactive REPL opt-in for `cache enable`.
+//! Explicit `cache enable` / `cache disable` override the rc default.
 //!
-//! Soft-denied hosts (default / `[cache] enabled = false`) still refuse
-//! `cache enable` from scripts, but a statement marked as typed at an
-//! interactive prompt may open the store. `--no-cache` (forced off)
-//! blocks even that path. `run` of a script file clears the interactive
-//! flag so a file's `cache enable` stays opt-in.
+//! Only `--no-cache` (forced off) blocks `cache enable`. Soft deny
+//! (default / `[cache] enabled = false`) is just the starting state:
+//! an explicit enable opens the store from scripts, `run`, and the
+//! REPL alike. `cache disable` (alias of `cache off`) closes it even
+//! when the host default was Allowed.
 
 use rustlab_script::eval::Evaluator;
 use rustlab_script::lexer::tokenize;
@@ -22,76 +22,52 @@ fn run(ev: &mut Evaluator, src: &str) -> Result<(), rustlab_script::ScriptError>
     ev.run_script(&stmts)
 }
 
-fn capture_enable(ev: &mut Evaluator, src: &str) -> String {
+fn capture(ev: &mut Evaluator, src: &str) -> String {
     rustlab_script::start_capture();
     run(ev, src).expect("script");
     rustlab_script::stop_capture()
 }
 
 #[test]
-fn interactive_prompt_enables_under_soft_deny() {
+fn enable_overrides_soft_deny() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("repl.rcache");
+    let path = dir.path().join("script.rcache");
     let src = format!("cache enable \"{}\"\n", path.display());
 
     let mut ev = Evaluator::new();
-    ev.set_persistent_cache_permitted(false);
-    ev.set_interactive_cache_opt_in(true);
+    ev.set_persistent_cache_permitted(false); // soft deny / rc false
 
-    let out = capture_enable(&mut ev, &src);
+    let out = capture(&mut ev, &src);
     assert!(
         out.contains("cache: active"),
-        "interactive enable should confirm the store, got:\n{out}"
+        "explicit enable should open under soft deny:\n{out}"
     );
-    assert!(ev.cache_active(), "store should be open");
-    assert!(path.is_file(), "interactive enable must create the store");
-    // Typed opt-in sticks for the rest of the session.
-    assert!(
-        ev.persistent_cache_is_permitted(),
-        "interactive enable should mark the session as opted in"
-    );
+    assert!(ev.cache_active());
+    assert!(path.is_file());
 }
 
 #[test]
-fn interactive_prompt_blocked_when_forced_off() {
+fn enable_blocked_when_forced_off() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("blocked.rcache");
     let src = format!("cache enable \"{}\"\n", path.display());
 
     let mut ev = Evaluator::new();
     ev.set_persistent_cache_forced_off(true);
-    ev.set_persistent_cache_permitted(false);
-    ev.set_interactive_cache_opt_in(true);
 
-    let out = capture_enable(&mut ev, &src);
+    let out = capture(&mut ev, &src);
     assert!(
         out.contains("cache: disabled"),
-        "forced-off must keep the disabled notice, got:\n{out}"
+        "forced-off must keep the disabled notice:\n{out}"
     );
-    assert!(!ev.cache_active());
-    assert!(!path.exists(), "--no-cache must not create a store file");
-}
-
-#[test]
-fn soft_deny_without_interactive_stays_disabled() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("script.rcache");
-    let src = format!("cache enable \"{}\"\n", path.display());
-
-    let mut ev = Evaluator::new();
-    ev.set_persistent_cache_permitted(false);
-    // interactive_cache_opt_in defaults to false — script / piped path.
-
-    let out = capture_enable(&mut ev, &src);
-    assert!(out.contains("cache: disabled"), "stdout:\n{out}");
     assert!(!ev.cache_active());
     assert!(!path.exists());
 }
 
 #[test]
-fn run_script_from_interactive_session_does_not_opt_in() {
+fn run_script_enable_overrides_soft_deny() {
     let dir = tempfile::tempdir().unwrap();
-    let script = dir.path().join("needs_optin.rlab");
+    let script = dir.path().join("from_run.rlab");
     let store = dir.path().join("from_run.rcache");
     std::fs::write(
         &script,
@@ -101,28 +77,67 @@ fn run_script_from_interactive_session_does_not_opt_in() {
 
     let mut ev = Evaluator::new();
     ev.set_persistent_cache_permitted(false);
-    // Simulate a typed `run file.rlab` at the prompt: the outer
-    // interactive flag is on, but exec_run_path must clear it.
-    ev.set_interactive_cache_opt_in(true);
 
-    rustlab_script::start_capture();
-    ev.exec_run_path(script.to_str().unwrap())
-        .expect("run script");
-    let out = rustlab_script::stop_capture();
+    let out = {
+        rustlab_script::start_capture();
+        ev.exec_run_path(script.to_str().unwrap())
+            .expect("run script");
+        rustlab_script::stop_capture()
+    };
 
     assert!(
-        out.contains("cache: disabled"),
-        "run from REPL must not treat the file as typed opt-in:\n{out}"
+        out.contains("cache: active"),
+        "run-of-script enable should open under soft deny:\n{out}"
+    );
+    assert!(store.is_file());
+    assert!(ev.cache_active());
+}
+
+#[test]
+fn disable_closes_store_after_enable() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("s.rcache");
+    let mut ev = Evaluator::new();
+    // Simulate rc enabled = true starting permission.
+    ev.set_persistent_cache_permitted(true);
+
+    let out = capture(
+        &mut ev,
+        &format!(
+            "cache enable \"{}\"\ncache disable\ncache status\n",
+            path.display()
+        ),
+    );
+    assert!(
+        out.contains("cache: active"),
+        "enable should open first:\n{out}"
     );
     assert!(
         out.contains("cache: off"),
-        "status should stay off:\n{out}"
+        "disable should leave status off:\n{out}"
     );
-    assert!(!store.exists(), "run-of-script must not create the store");
-    assert!(
-        ev.interactive_cache_opt_in_is_set(),
-        "exec_run_path should restore the caller's interactive flag"
-    );
+    assert!(!ev.cache_active(), "disable must close the store");
+    assert!(path.is_file(), "disable preserves the DB file");
+}
+
+#[test]
+fn disable_is_alias_of_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("alias.rcache");
+    let mut ev = Evaluator::new();
+    run(
+        &mut ev,
+        &format!("cache enable \"{}\"\ncache off\n", path.display()),
+    )
+    .unwrap();
+    assert!(!ev.cache_active());
+
+    run(
+        &mut ev,
+        &format!("cache enable \"{}\"\ncache disable\n", path.display()),
+    )
+    .unwrap();
+    assert!(!ev.cache_active());
 }
 
 #[test]
@@ -137,7 +152,7 @@ fn resolve_policy_distinguishes_no_cache_from_default() {
     assert_eq!(
         resolve_persistent_cache_policy(None, false),
         PersistentCachePolicy::Denied,
-        "default / rc false is soft deny"
+        "default / rc false is soft deny (starting off)"
     );
     assert_eq!(
         resolve_persistent_cache_policy(Some(true), false),
@@ -147,7 +162,7 @@ fn resolve_policy_distinguishes_no_cache_from_default() {
     assert_eq!(
         resolve_persistent_cache_policy(None, true),
         PersistentCachePolicy::Allowed,
-        "rc enabled = true allows"
+        "rc enabled = true is starting on"
     );
 }
 
