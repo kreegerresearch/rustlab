@@ -238,13 +238,10 @@ fn matrix_argument_round_trips() {
 }
 
 #[test]
-fn inline_defined_impure_fn_under_all_scope_is_not_cached() {
-    // Phase 6a: when `cache enable` is on, defining an inline function
-    // that touches an impure builtin (rand, plot, …) must NOT route
-    // through the cache. The function still runs normally on every
-    // call; only the dispatcher's `is_in_scope` check changes via the
-    // gate added in StmtKind::FunctionDef. Counter is bumped so users
-    // can see why their fn isn't speeding up.
+fn inline_defined_plotting_fn_under_all_scope_is_not_cached() {
+    // A function that plots is statically impure and must not route
+    // through the cache. RNG-using functions are cacheable (see
+    // cache_rng.rs); plotting is not.
     let dir = tempfile::tempdir().unwrap();
     let store = dir.path().join("imp.rcache");
     let mut ev = Evaluator::new();
@@ -252,21 +249,18 @@ fn inline_defined_impure_fn_under_all_scope_is_not_cached() {
         &mut ev,
         &format!(
             "cache enable \"{}\"\n\
-             function y = noisy(x)\n  y = x + rand()\nend\n\
+             function y = noisy(x)\n  plot(x)\n  y = x\nend\n\
              a = noisy(1)\n\
              b = noisy(1)\n",
             store.display()
         ),
     )
     .unwrap();
-    // Both calls really executed `rand()` — they should disagree
-    // (probability of collision is astronomical) AND no caching
-    // happened.
     let c = ev.cache_counters();
-    assert_eq!(c.hits, 0, "impure fn must never hit");
+    assert_eq!(c.hits, 0, "plotting fn must never hit");
     assert_eq!(
         c.misses, 0,
-        "impure fn must never miss either (skipped before lookup)"
+        "plotting fn must never miss either (skipped before lookup)"
     );
     assert!(
         c.impurity_skips >= 1,
@@ -286,16 +280,21 @@ fn pre_existing_user_fn_gets_gated_on_cache_enable() {
     let mut ev = Evaluator::new();
     run(
         &mut ev,
-        "function y = noisy(x)\n  y = x + rand()\nend\n\
-         function y = pure(x)\n  y = x + 1\nend\n",
+        "function y = noisy(x)\n  plot(x)\n  y = x\nend\n\
+         function y = pure(x)\n  y = x + 1\nend\n\
+         function y = randomish(x)\n  y = x + rand()\nend\n",
     )
     .unwrap();
     run(&mut ev, &format!("cache enable \"{}\"\n", store.display())).unwrap();
     assert!(
         !ev.is_fn_cache_scoped("noisy"),
-        "scan should drop impure fns"
+        "scan should drop plotting fns"
     );
     assert!(ev.is_fn_cache_scoped("pure"), "pure fns survive the scan");
+    assert!(
+        ev.is_fn_cache_scoped("randomish"),
+        "RNG-using fns are cacheable"
+    );
 }
 
 #[test]
@@ -341,7 +340,7 @@ fn redefining_a_pure_fn_as_impure_drops_it_from_scope() {
     .unwrap();
     assert!(ev.is_fn_cache_scoped("f"));
 
-    run(&mut ev, "function y = f(x)\n  y = x + rand()\nend\n").unwrap();
+    run(&mut ev, "function y = f(x)\n  plot(x)\n  y = x\nend\n").unwrap();
     assert!(
         !ev.is_fn_cache_scoped("f"),
         "impure redefinition drops scope"
@@ -350,10 +349,10 @@ fn redefining_a_pure_fn_as_impure_drops_it_from_scope() {
 
 #[test]
 fn transitive_impurity_via_user_fn_chain_is_caught() {
-    // Phase 6c: define helper `g` that calls `rand()`, THEN define
-    // caller `f` that calls `g`. With cache active, the gate on `f`
-    // walks transitively and sees `g`'s `rand` call → marks `f`
-    // removed.
+    // Define helper `g` that plots, THEN define caller `f` that calls
+    // `g`. With cache active, the gate on `f` walks transitively and
+    // sees `g`'s `plot` call → marks `f` removed. (RNG helpers are
+    // cacheable; see cache_rng.rs.)
     let dir = tempfile::tempdir().unwrap();
     let store = dir.path().join("trans.rcache");
     let mut ev = Evaluator::new();
@@ -361,16 +360,16 @@ fn transitive_impurity_via_user_fn_chain_is_caught() {
         &mut ev,
         &format!(
             "cache enable \"{}\"\n\
-             function y = g(x)\n  y = x + rand()\nend\n\
+             function y = g(x)\n  plot(x)\n  y = x\nend\n\
              function y = f(x)\n  y = g(x) + 1\nend\n",
             store.display()
         ),
     )
     .unwrap();
-    assert!(!ev.is_fn_cache_scoped("g"), "g calls rand directly");
+    assert!(!ev.is_fn_cache_scoped("g"), "g calls plot directly");
     assert!(
         !ev.is_fn_cache_scoped("f"),
-        "f → g → rand is transitively impure"
+        "f → g → plot is transitively impure"
     );
 }
 
