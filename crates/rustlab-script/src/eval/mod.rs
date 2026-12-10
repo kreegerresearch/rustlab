@@ -88,11 +88,14 @@ pub struct Evaluator {
     /// the StmtKind::Cache arm and the dispatcher (Phase 3c/d) operate
     /// on this. Defaults to inactive — `cache enable` opens a store.
     pub(crate) cache_registry: CacheRegistry,
-    /// When false, `cache enable` prints a notice and does not open or
-    /// create a store. Library evaluators default to true (host policy
-    /// unset). The CLI and notebook binaries set the host policy, and
-    /// notebook execution forces false unless that policy is allow.
+    /// Host starting preference from `--cache` / rc `[cache] enabled`
+    /// (or library unset → true). An explicit `cache enable` sets this
+    /// to true; it does not by itself open a store.
     persistent_cache_permitted: bool,
+    /// When true, `cache enable` always prints the disabled notice and
+    /// never opens a store. Installed by `--no-cache`
+    /// ([`crate::PersistentCachePolicy::ForcedOff`]).
+    persistent_cache_forced_off: bool,
     /// Memoized canonical entry ids — Phase 7 (Option 3) rename-
     /// invariant function identity hashes. Populated lazily by the
     /// dispatcher; cleared en bloc on every `FunctionDef` so a
@@ -155,6 +158,7 @@ impl Evaluator {
             // session.
             cache_registry: self.cache_registry.clone(),
             persistent_cache_permitted: self.persistent_cache_permitted,
+            persistent_cache_forced_off: self.persistent_cache_forced_off,
             cached_entry_ids: self.cached_entry_ids.clone(),
             // Share the same cancel flag — a snapshot restored mid-render
             // should still observe a preemption signal.
@@ -189,6 +193,7 @@ impl Evaluator {
         env.insert("false".to_string(), Value::Bool(false));
         env.insert("stdin".to_string(), Value::Stdin);
 
+        let policy = crate::cache_host::host_persistent_cache_policy();
         Self {
             env,
             builtins: BuiltinRegistry::with_defaults(),
@@ -200,7 +205,9 @@ impl Evaluator {
             number_format: value::default_number_format(),
             current_line: 0,
             cache_registry: CacheRegistry::new(),
-            persistent_cache_permitted: crate::cache_host::host_persistent_cache().unwrap_or(true),
+            // Unset (library) and Allowed → starting on; Denied / ForcedOff → off.
+            persistent_cache_permitted: policy.is_permitted(),
+            persistent_cache_forced_off: policy.is_forced_off(),
             cached_entry_ids: HashMap::new(),
             cancel: None,
             widget_values: None,
@@ -278,8 +285,26 @@ impl Evaluator {
 
     /// Allow or refuse `cache enable`. A refusal returns before any path
     /// check or `Store::open`, so the process does not create `cache.db`.
+    /// Set the host starting preference (`--cache` / rc). An explicit
+    /// `cache enable` also sets this true. Use
+    /// [`Self::set_persistent_cache_forced_off`] for `--no-cache`.
     pub fn set_persistent_cache_permitted(&mut self, permitted: bool) {
         self.persistent_cache_permitted = permitted;
+    }
+
+    /// `true` when the starting preference is on (or an explicit enable
+    /// has already run).
+    pub fn persistent_cache_is_permitted(&self) -> bool {
+        self.persistent_cache_permitted
+    }
+
+    /// Hard-deny `cache enable` (the `--no-cache` CLI flag). Wins over
+    /// every enable path.
+    pub fn set_persistent_cache_forced_off(&mut self, forced: bool) {
+        self.persistent_cache_forced_off = forced;
+        if forced {
+            self.persistent_cache_permitted = false;
+        }
     }
 
     /// `true` iff a call to a user fn named `name` would be routed
@@ -4562,6 +4587,7 @@ impl Evaluator {
             current_line: self.current_line,
             cache_registry: self.cache_registry.clone(),
             persistent_cache_permitted: self.persistent_cache_permitted,
+            persistent_cache_forced_off: self.persistent_cache_forced_off,
             cached_entry_ids: self.cached_entry_ids.clone(),
             cancel: self.cancel.clone(),
             widget_values: self.widget_values.clone(),
@@ -4608,6 +4634,8 @@ impl Evaluator {
         match c {
             CacheStmt::Enable { path } => self.cache_enable(path.as_deref()),
             CacheStmt::Off => {
+                // `cache off` / `cache disable`: close the store even
+                // when the rc / `--cache` default was on.
                 self.cache_registry.off();
                 Ok(())
             }
@@ -4632,14 +4660,17 @@ impl Evaluator {
     }
 
     fn cache_enable(&mut self, path: Option<&str>) -> Result<(), ScriptError> {
-        if !self.persistent_cache_permitted {
-            // Before path_jail and Store::open: a denied host must not
-            // stat or create `.rustlab/` (or any named store path).
+        if self.persistent_cache_forced_off {
+            // `--no-cache` only: refuse before any filesystem access.
+            // Soft deny / rc false is just the starting state — an
+            // explicit `cache enable` overrides it everywhere.
             output::script_println(
                 "cache: disabled (off by default; pass --cache or set [cache] enabled = true)",
             );
             return Ok(());
         }
+        // Explicit enable overrides the rc / `--cache` default.
+        self.persistent_cache_permitted = true;
         let path = match path {
             Some(p) => p,
             None => crate::cache_registry::DEFAULT_STORE_PATH,

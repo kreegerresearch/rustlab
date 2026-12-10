@@ -722,7 +722,7 @@ impl Parser {
             Token::Newline | Token::Eof | Token::Semicolon => {
                 Err(ScriptError::Parse {
                     line,
-                    msg: "cache: expected a subcommand (enable, off, add, remove, status, clear, prune) or a path".to_string(),
+                    msg: "cache: expected a subcommand (enable, off, disable, add, remove, status, clear, prune) or a path".to_string(),
                 })
             }
             // `cache "path"` — sugar for `cache enable "path"`.
@@ -739,7 +739,8 @@ impl Parser {
                     self.advance();
                     self.parse_cache_enable(line)
                 }
-                "off" => {
+                "off" | "disable" => {
+                    // `cache disable` is the documented alias of `cache off`.
                     self.advance();
                     let _ = self.consume_stmt_end()?;
                     Ok(Stmt::new(StmtKind::Cache(CacheStmt::Off), line))

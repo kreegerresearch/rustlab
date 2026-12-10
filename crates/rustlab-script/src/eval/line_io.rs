@@ -657,7 +657,9 @@ impl Evaluator {
 
     /// Run a script file. When the path jail is unset, the process
     /// directory moves to the script's folder for the call and is
-    /// restored afterwards, including on error.
+    /// restored afterwards, including on error. An explicit
+    /// `cache enable` in the file opens the store unless `--no-cache`
+    /// forced it off.
     pub fn exec_run_path(&mut self, path: &str) -> Result<(), ScriptError> {
         let safe = crate::path_jail::check_path(path).map_err(ScriptError::runtime)?;
         // Absolute before the directory change below: a relative path read

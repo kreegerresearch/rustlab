@@ -242,12 +242,12 @@ enum Command {
         /// rustlab.toml `[site] stylesheets`.
         #[arg(long = "stylesheet", value_name = "URL", action = clap::ArgAction::Append)]
         stylesheets: Vec<String>,
-        /// Let `cache enable` open or create the SQLite function cache.
-        /// Overrides `[cache] enabled = false`.
+        /// Starting preference on for the SQLite function cache (same as
+        /// `[cache] enabled = true`). An explicit `cache enable` opens the
+        /// store even without this flag.
         #[arg(long, conflicts_with = "no_cache")]
         cache: bool,
-        /// Do not open the SQLite function cache, even when `[cache] enabled`
-        /// is true.
+        /// Hard-deny the SQLite function cache. Blocks `cache enable`.
         #[arg(long, conflicts_with = "cache")]
         no_cache: bool,
     },
@@ -487,12 +487,12 @@ enum Command {
         /// rustlab.toml `[site] stylesheets`.
         #[arg(long = "stylesheet", value_name = "URL", action = clap::ArgAction::Append)]
         stylesheets: Vec<String>,
-        /// Let `cache enable` open or create the SQLite function cache.
-        /// Overrides `[cache] enabled = false`.
+        /// Starting preference on for the SQLite function cache (same as
+        /// `[cache] enabled = true`). An explicit `cache enable` opens the
+        /// store even without this flag.
         #[arg(long, conflicts_with = "no_cache")]
         cache: bool,
-        /// Do not open the SQLite function cache, even when `[cache] enabled`
-        /// is true.
+        /// Hard-deny the SQLite function cache. Blocks `cache enable`.
         #[arg(long, conflicts_with = "cache")]
         no_cache: bool,
     },
@@ -692,10 +692,9 @@ fn apply_cache_policy(cache: bool, no_cache: bool, settings: &UserSettings) {
     } else {
         None
     };
-    rustlab_script::set_host_persistent_cache(Some(rustlab_script::resolve_persistent_cache(
-        cli,
-        settings.cache_enabled(),
-    )));
+    rustlab_script::set_host_persistent_cache_policy(
+        rustlab_script::resolve_persistent_cache_policy(cli, settings.cache_enabled()),
+    );
 }
 
 fn parse_linter_override(s: &str) -> Result<(String, PathBuf), String> {
@@ -721,7 +720,13 @@ fn main() {
     };
     // Default for validate/check and any path that does not take the flags.
     // Render and watch override this from `--cache` / `--no-cache`.
-    rustlab_script::set_host_persistent_cache(Some(settings.cache_enabled()));
+    rustlab_script::set_host_persistent_cache_policy(
+        if settings.cache_enabled() {
+            rustlab_script::PersistentCachePolicy::Allowed
+        } else {
+            rustlab_script::PersistentCachePolicy::Denied
+        },
+    );
     match cli.command {
         Command::Watch {
             input,

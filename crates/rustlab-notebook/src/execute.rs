@@ -9,12 +9,25 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// Notebook execution denies the SQLite cache unless a host (the
-/// `rustlab-notebook` binary) explicitly allowed it. An unset policy
-/// is deny, so library renders and tests do not create `cache.db`.
+/// Install the host's starting cache preference on a notebook
+/// evaluator. Soft deny / unset starts off; an explicit `cache enable`
+/// in the notebook still opens the store unless the host set
+/// `ForcedOff` (`--no-cache`).
 fn apply_persistent_cache_permission(ev: &mut Evaluator) {
-    let permitted = rustlab_script::host_persistent_cache().unwrap_or(false);
-    ev.set_persistent_cache_permitted(permitted);
+    use rustlab_script::PersistentCachePolicy;
+    match rustlab_script::host_persistent_cache_policy() {
+        PersistentCachePolicy::Allowed => {
+            ev.set_persistent_cache_forced_off(false);
+            ev.set_persistent_cache_permitted(true);
+        }
+        PersistentCachePolicy::ForcedOff => {
+            ev.set_persistent_cache_forced_off(true);
+        }
+        PersistentCachePolicy::Denied | PersistentCachePolicy::Unset => {
+            ev.set_persistent_cache_forced_off(false);
+            ev.set_persistent_cache_permitted(false);
+        }
+    }
 }
 
 thread_local! {

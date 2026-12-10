@@ -20965,6 +20965,7 @@ end\n\
     fn cache_statement_forms_still_parse() {
         assert!(parses("cache enable \"store.rcache\""));
         assert!(parses("cache off"));
+        assert!(parses("cache disable"));
         assert!(parses("cache status"));
         assert!(parses("cache clear"));
         assert!(parses("cache list"));

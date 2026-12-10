@@ -104,8 +104,9 @@ pub enum CacheStmt {
     /// With no `path`, opens or creates the per-project default store at
     /// `.rustlab/cache.db`. With a `path`, opens or creates that file.
     Enable { path: Option<String> },
-    /// `cache off` — close the active store. Subsequent calls fall back
-    /// to direct execution; in-DB entries are preserved.
+    /// `cache off` / `cache disable` — close the active store.
+    /// Subsequent calls fall back to direct execution; in-DB entries
+    /// are preserved. Overrides an rc / `--cache` default-on state.
     Off,
     /// `cache add file <path>` — source a `.rlab` file and register
     /// every top-level function it defines as cacheable. Free-variable

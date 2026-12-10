@@ -6,6 +6,22 @@ several PRs while that version is current. **Breaking / behavior changes**
 get their own subsection with migration guidance — downstream script owners
 should re-validate against those entries when upgrading.
 
+## 0.3.124
+
+### Added
+- **Explicit `cache enable` / `cache disable` override the rc default.**
+  `[cache] enabled` and `--cache` are only the starting preference.
+  An explicit `cache enable` / `cache enable "path"` / `cache "path"`
+  opens the SQLite store everywhere — `rustlab run` scripts, files
+  run from the REPL, piped non-TTY stdin, notebooks (render/watch),
+  and the interactive REPL — even when the rc key is false. Confirmation
+  still prints `cache: active (<path>)`. `cache disable` is an alias of
+  `cache off` and closes the store even when the rc default is on.
+  Precedence: `--no-cache` → explicit enable/disable → `--cache` / rc →
+  built-in default off. Only `--no-cache` blocks enable (then
+  `cache enable` prints the existing `cache: disabled …` message and
+  functions always run). Purity checks are unchanged.
+
 ## 0.3.123
 
 ### Added
