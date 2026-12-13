@@ -58,4 +58,6 @@ interrupt (Ctrl-C or `q` on a live figure).
 
 - [AGENTS.md](AGENTS.md): for agents modifying the rustlab codebase itself
   (crate layout, workflow rules, test strategy) — not needed to use the tool
+- [STATUS.md](STATUS.md): snapshot of the released version, open PRs, and
+  pending decisions (refresh when that state changes)
 - [docs/sparse_solve.md](docs/sparse_solve.md): sparse direct-solver design notes
