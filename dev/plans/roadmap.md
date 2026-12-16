@@ -62,6 +62,7 @@
 | C12 | `zeros(n)` returns 1×n instead of n×n | Last open Octave divergence | Medium | `dev/plans/octave_compat_divergences.md` (#5) | Done in 0.3.26. A single size is n×n; a row is `zeros(1, n)`. |
 | C13 | Notebook follow-ups P1 (snapshot memory cap) and P3 (`strip_render_artifacts` single pass) | Renderer memory / speed | Low | `dev/plans/notebook_followups_2026_05_16.md` | Deferred until profiling justifies. |
 | C14 | Persistent function cache Phase 6 polish (`#[memoize]`, `%%cache`, zstd, per-function hashing) | Cache ergonomics | Low | `dev/plans/persistent_function_cache.md` | None blocking. |
+| C15 | System identification / linear surrogate pipeline (MATLAB SysID basics) | Data → ARX/PEM/tfest/n4sid → compare/resid → control hand-off | Medium–High | `dev/plans/system_identification.md` | Design only; explicit go required before Phase 1. |
 
 ## Tier D — Stretch / research (defer or redefine)
 
