@@ -10,34 +10,39 @@
 //!
 //! - [`check_impurity`] enforces the same contract at the operations
 //!   level: a cached function may not directly call a builtin from
-//!   [`IMPURE_BUILTINS`] — RNG, clock readers, plotting, I/O. Same
-//!   silent-staleness hazard if we let them through.
+//!   [`IMPURE_BUILTINS`] — clock readers, plotting, I/O, widgets. Same
+//!   silent-staleness hazard if we let them through. **RNG draws are
+//!   not on this list** — the dispatcher keys on RNG state (and
+//!   restores the exit state on a hit) so `rand`-using functions are
+//!   cacheable when deterministic. Entropy reseeds (`rng("shuffle")`)
+//!   and helper-routed impure calls are caught at run time by
+//!   [`crate::cache_probe`].
 //!
-//! v1 limitations the plan accepts:
+//! Limitations:
 //!
-//! - **Direct calls only.** A function `f` that calls user-defined
-//!   `g` which itself calls `rand` is not flagged. Phase 6 could add
-//!   transitive analysis; until then, document this in user-facing
-//!   docs alongside the "blow away the cache file if you don't trust
-//!   it" escape hatch.
+//! - **Static check is direct / transitive over known user fns.** A
+//!   call through `feval("plot", …)` is invisible to the walker; the
+//!   run-time probe marks the result uncacheable when `plot` actually
+//!   runs.
 //! - **Name-based, not resolution-based.** A user function literally
-//!   named `rand` will be flagged as impure even though it's their own
+//!   named `plot` will be flagged as impure even though it's their own
 //!   pure function. Renaming sidesteps it; the false positive errs on
 //!   the side of correctness.
 
 use crate::ast::{Expr, Stmt, StmtKind};
 use std::collections::BTreeSet;
 
-/// Builtins whose results depend on hidden state (RNG, wall clock,
+/// Builtins whose results depend on hidden non-RNG state (wall clock,
 /// filesystem, terminal) or whose only purpose is side effects
 /// (plotting, audio). Calls to any of these from inside a function
-/// body disqualify it from caching.
+/// body disqualify it from caching at registration time. RNG builtins
+/// (`rand`, `randn`, `seed`, `rng`, …) are intentionally absent — see
+/// the module docs.
 ///
 /// Stored flat-sorted so `binary_search` in [`is_impure_builtin`] is
 /// O(log n). The `denylist_is_sorted_for_binary_search` test enforces
 /// this invariant. Categories (for human reviewers):
 ///
-/// - RNG: `rand`, `randi`, `randn`, `randperm`
 /// - Wall clock: `clock`, `now`, `tic`, `toc`
 /// - User input: `input`, `fgetl`, `keyboard`, `dbcont`, `dbquit`
 /// - File I/O: `audio_play/read/write`, `fclose`/`fopen`/`fread`/`fwrite`,
@@ -78,15 +83,10 @@ pub const IMPURE_BUILTINS: &[&str] = &[
     "plot",
     "print",
     "printf",
-    "rand",
-    "randi",
-    "randn",
-    "randperm",
     "read",
     "readline",
     "readmatrix",
     "readtable",
-    "rng",
     "save",
     "scatter",
     "stem",
@@ -106,7 +106,7 @@ pub const IMPURE_BUILTINS: &[&str] = &[
 /// not contain. Flat-sorted, same as the denylist.
 ///
 /// Forward bans (`fopen`, `fread`, `fwrite`, `fclose`, `printf`, `clock`,
-/// `now`, `randperm`, `readmatrix`, `audio_play`) stay here so a builtin
+/// `now`, `readmatrix`, `audio_play`) stay here so a builtin
 /// added under one of these names is still impure the day it is registered:
 /// the drift test fails until the name leaves this slice and stays on the
 /// denylist as a real builtin. `widget` is not a forward ban. The evaluator
@@ -120,7 +120,6 @@ pub const IMPURE_RESERVED: &[&str] = &[
     "fwrite",
     "now",
     "printf",
-    "randperm",
     "readmatrix",
     "widget",
 ];
@@ -898,10 +897,12 @@ mod tests {
     }
 
     #[test]
-    fn direct_rand_call_is_flagged() {
+    fn direct_rand_call_is_not_statically_impure() {
+        // RNG draws are cacheable (keyed on RNG state); the static
+        // walker must not reject them.
         let (_, body) = parse_one_fn("function y = f(x)\n  y = x + rand()\nend\n");
         let report = check_impurity(&body);
-        assert_eq!(report.impure_calls, vec!["rand".to_string()]);
+        assert!(report.is_clean(), "{:?}", report);
     }
 
     #[test]
@@ -913,20 +914,19 @@ mod tests {
 
     #[test]
     fn nested_call_in_expression_is_found() {
-        // `2 + rand()` — the rand call is nested inside a BinOp.
-        let (_, body) = parse_one_fn("function y = f(x)\n  y = x + 2 + rand()\nend\n");
+        // `tic()` nested inside a BinOp still flags.
+        let (_, body) = parse_one_fn("function y = f(x)\n  y = x + 2 + toc()\nend\n");
         let report = check_impurity(&body);
-        assert_eq!(report.impure_calls, vec!["rand".to_string()]);
+        assert_eq!(report.impure_calls, vec!["toc".to_string()]);
     }
 
     #[test]
     fn func_handle_to_impure_is_flagged() {
-        // Aliasing `rand` via @rand still gets called somewhere — the
-        // walker flags the handle even if the actual call site is
-        // hidden in a builtin like feval.
-        let (_, body) = parse_one_fn("function y = f(x)\n  g = @rand\n  y = x\nend\n");
+        // Aliasing `plot` via @plot still gets flagged — the walker
+        // flags the handle even if the actual call site is hidden.
+        let (_, body) = parse_one_fn("function y = f(x)\n  g = @plot\n  y = x\nend\n");
         let report = check_impurity(&body);
-        assert_eq!(report.impure_calls, vec!["rand".to_string()]);
+        assert_eq!(report.impure_calls, vec!["plot".to_string()]);
     }
 
     #[test]
@@ -938,32 +938,33 @@ mod tests {
 
     #[test]
     fn multiple_distinct_impure_calls_are_collected() {
-        let (_, body) = parse_one_fn("function y = f(x)\n  plot(x)\n  y = x + rand()\nend\n");
+        let (_, body) = parse_one_fn("function y = f(x)\n  plot(x)\n  y = x + toc()\nend\n");
         let report = check_impurity(&body);
         // Sorted alphabetically (BTreeSet ordering).
         assert_eq!(
             report.impure_calls,
-            vec!["plot".to_string(), "rand".to_string()],
+            vec!["plot".to_string(), "toc".to_string()],
         );
     }
 
     #[test]
-    fn transitive_impurity_is_intentionally_missed_in_v1() {
-        // `f` calls `g`; `g` calls `rand`. Direct-only walker on f's
-        // body sees only `g` — which isn't on the denylist — so the
-        // report is clean. This documents the limitation; Phase 6
-        // would add transitive analysis.
+    fn direct_walker_misses_helper_call() {
+        // `f` calls `g`; direct-only walker on f's body sees only `g`.
+        // Transitive analysis / run-time probe cover the helper path.
         let (_, body) = parse_one_fn("function y = f(x)\n  y = g(x)\nend\n");
         let report = check_impurity(&body);
         assert!(
             report.is_clean(),
-            "v1 walker only checks direct calls — transitive miss is documented"
+            "direct walker only checks direct calls: {:?}",
+            report
         );
     }
 
     #[test]
     fn is_impure_builtin_works() {
-        assert!(is_impure_builtin("rand"));
+        assert!(!is_impure_builtin("rand"), "RNG draws are cacheable");
+        assert!(!is_impure_builtin("rng"));
+        assert!(!is_impure_builtin("seed"));
         assert!(is_impure_builtin("plot"));
         assert!(is_impure_builtin("tic"));
         assert!(!is_impure_builtin("sqrt"));

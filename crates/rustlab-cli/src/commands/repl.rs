@@ -80,7 +80,7 @@ pub const HELP: &[HelpEntry] = &[
     HelpEntry { name: "randi", brief: "Random integer matrix",
         detail: "randi(imax)         — single integer in [1, imax]\nrandi(imax, n)      — n×n integers in [1, imax]\nrandi(imax, m, n)   — m×n integers\nrandi(imax, 1, n)   — 1×n row\nrandi([lo,hi], n)   — n×n integers in [lo, hi] (inclusive)\nrandi([lo,hi], m, n) — m×n" },
     HelpEntry { name: "seed",  brief: "Seed the RNG used by rand/randn/randi/rand3/randn3/sprand",
-        detail: "seed(N)  — re-seed the shared RNG with a non-negative integer for a reproducible random stream\nseed()   — re-seed from OS entropy (restores the default non-deterministic behaviour)\n  Useful in notebooks that commit rendered SVG/MD: a `seed(N)` line near the top makes re-renders bit-stable." },
+        detail: "seed(N)  — re-seed the shared RNG with a non-negative integer for a reproducible random stream\nseed()   — re-seed from OS entropy (same as rng(\"shuffle\"))\n\n  Every process starts at seed 0 (MATLAB-like rng('default')). rng(\"default\")\n  resets to that state. Generator is ChaCha12 (StdRng), not MATLAB's MT19937\n  — reproducible in rustlab, not bit-identical to MATLAB.\n  Unseeded scripts that need fresh entropy each run should call seed() once." },
     HelpEntry { name: "min",  brief: "Minimum value (single- or multi-return)",
         detail: "min(v)              — smallest value in a vector or 1-D matrix → scalar\nmin(M)              — column mins → 1×N row matrix\nmin(a, b)           — elementwise smaller of two values (broadcast like +)\nmin(M, [], 1)       — explicit dim-1 (column-wise) min\nmin(M, [], 2)       — dim-2 (row-wise) min → N×1 column\n[m, i] = min(v)     — value + 1-based index of first occurrence\n[M, I] = min(A, [], 2) — multi-return on the axis form\n\n  Comparison key: real value for purely-real input; magnitude |z| for\n  complex input. Diverges from MATLAB on equal magnitudes (we pick the\n  first occurrence; MATLAB uses phase-angle tie-break).\n  NaN entries are skipped; all-NaN input errors. In the elementwise\n  two-argument form a NaN loses to any non-NaN partner. Multi-return is\n  not defined for the elementwise form — [m,i] = min(a,b) errors.\n\n  min([3, 1, 4])              → 1.0\n  [m, i] = min([3, 1, 4, 1])  → m = 1, i = 2\n  min(5, 3)                   → 3.0\n  min([3, 1, 4], 2)           → [2, 1, 2]\n  min([1, 5; 4, 2])           → [1, 2]\n  min([1, 5; 4, 2], [], 2)    → [1; 2]" },
     HelpEntry { name: "max",  brief: "Maximum value (single- or multi-return)",
@@ -762,7 +762,7 @@ pub const HELP: &[HelpEntry] = &[
     HelpEntry { name: "cumtrapz", brief: "Cumulative trapezoidal integral",
         detail: "cumtrapz(Y)\ncumtrapz(X, Y)\ncumtrapz(Y, dim)\ncumtrapz(X, Y, dim)\n  First sample along the integration axis is 0.\n  A scalar second argument is a dimension (1 or 2), not an x-axis.\n  A vector, or a 1×N / N×1 matrix, integrates along the vector and\n  keeps that orientation. A true matrix defaults to dimension 1\n  (down each column). dim 2 integrates along each row.\n\nExample:\n  cumtrapz([0, 1, 2, 1])          % [0, 0.5, 2, 3.5]\n  cumtrapz([0, 1, 2], [0, 1, 4])  % explicit x" },
     HelpEntry { name: "rng", brief: "Control the random number generator",
-        detail: "rng(seed)            — same stream as seed(seed)\nrng(\"shuffle\")       — re-seed from OS entropy (same as seed())\nrng(\"default\")       — seed 0 (\"twister\" is the same)\nrng(seed, \"twister\") — only the twister generator is available\ns = rng()            — struct with Type \"twister\" and Seed\nrng(s)               — start again at that seed\n\n  The generator is the same one seed() uses. s does not remember how\n  far the stream has been drawn: rng(s) restarts at the seed, it does\n  not resume mid-stream. After rng(\"shuffle\"), Seed is NaN and rng(s)\n  shuffles again.\n\nExample:\n  rng(1)\n  a = rand()\n  rng(1)\n  b = rand()     % a == b" },
+        detail: "rng(seed)            — same stream as seed(seed)\nrng(\"shuffle\")       — re-seed from OS entropy (same as seed())\nrng(\"default\")       — seed 0 (\"twister\" is the same; matches process startup)\nrng(seed, \"twister\") — only the twister generator is available\ns = rng()            — struct with Type \"twister\" and Seed\nrng(s)               — start again at that seed\n\n  Process startup / rng(\"default\") = seed 0 (MATLAB-like). Generator is\n  ChaCha12 (StdRng), not MATLAB MT19937 — Type still reports \"twister\" for\n  MATLAB-shaped structs. s does not remember how far the stream has been\n  drawn: rng(s) restarts at the seed, it does not resume mid-stream. After\n  rng(\"shuffle\"), Seed is NaN and rng(s) shuffles again.\n\nExample:\n  rng(1)\n  a = rand()\n  rng(1)\n  b = rand()     % a == b" },
     // Controls (additional)
     HelpEntry { name: "rk4", brief: "Fixed-step 4th-order Runge-Kutta ODE solver",
         detail: "rk4(f, y0, t)\n  f  — function f(t, y) → ydot (same convention as ode45); use @(t,y) ...\n  y0 — initial state (scalar or vector)\n  t  — uniformly spaced time vector\n\nReturns:\n  scalar y0 → Vector of states at each time step\n  vector y0 → nt×n matrix (time down rows, like ode45)\n\nExample:\n  f = @(t, y) -y\n  t = linspace(0, 5, 100)\n  y = rk4(f, 1.0, t)" },
@@ -827,8 +827,12 @@ pub const HELP: &[HelpEntry] = &[
                  Once a store is open, every call to an in-scope user function consults\n\
                  the cache; misses with serialisable results are stored, and matching\n\
                  future calls return the stored value without recomputing.\n\n\
-                 Purity contract: cached functions may not call impure builtins (rand,\n\
-                 plot, file I/O, etc.) or reference unbound symbols. `cache add file`\n\
+                 Purity contract: cached functions may not call impure builtins (plot,\n\
+                 clock, file/network I/O, TTY, widgets, rng(\"shuffle\")/seed() entropy)\n\
+                 or reference unbound symbols. RNG draws (rand/randn/…) are cacheable:\n\
+                 the key includes incoming RNG state; exit state is restored on a hit.\n\
+                 Self-seeding bodies omit incoming state from the key. A run-time probe\n\
+                 catches impure calls reached through helpers. `cache add file`\n\
                  hard-errors on free variables; impure helpers in the file are silently\n\
                  skipped (still installed, just not cache-routed).\n\n\
                  Outside a script, inspect/manage the store with:\n  \

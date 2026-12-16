@@ -3,31 +3,35 @@
 # Reproducible Random Data with `seed()`
 
 Notebooks that use `rand`, `randn`, `randi`, `rand3`, `randn3`, or `sprand`
-draw from a thread-local RNG that's normally seeded from OS entropy — so
-every render produces a different sequence and the committed `.md` /
-`*.svg` artefacts churn for no reason.
+draw from a thread-local RNG. Every process starts at **seed `0`**
+(MATLAB-like `rng('default')`), so unseeded notebooks are already
+bit-stable across cold starts. Call `seed(N)` when you want a different
+pinned stream, or `seed()` / `rng("shuffle")` when you need entropy.
 
-`seed(N)` re-seeds that RNG with a non-negative integer and makes every
-subsequent random draw deterministic across runs.
+> **Generator note.** rustlab uses ChaCha12 (`StdRng`), not MATLAB's
+> MT19937. Sequences match across rustlab runs with the same seed, but
+> they are not bit-identical to MATLAB.
 
-## Without a seed: every render differs
+## Startup default: bit-stable without `seed`
 
 ```rustlab
 clf;
 x = randn(1, 2000);
 hist(x, 40);
-title("randn(1, 2000) — different every render")
+title("randn(1, 2000) — startup seed 0, same every cold start")
 ```
 
 <!-- rustlab:output-start -->
-![plot 1](plots/seed/plot-1-04df3d81.svg)
+![plot 1](plots/seed/plot-1-a0737b78.svg)
 
 <!-- rustlab:output-end -->
 
-Without a `seed()` call this notebook produces a slightly different
-histogram every time `make notebooks` runs.
+A fresh process always starts at seed `0`, so this histogram matches
+`seed(0); randn(1, 2000)` and does not churn committed SVG/MD on
+re-render. Use `rng("shuffle")` (or `seed()`) near the top if a notebook
+should differ across runs.
 
-## With a seed: bit-stable output
+## With an explicit seed: a different pinned stream
 
 ```rustlab
 seed(42);
@@ -37,13 +41,14 @@ title("randn(1, 2000) — seed(42), reproducible")
 ```
 
 <!-- rustlab:output-start -->
-![plot 2](plots/seed/plot-2-24c169bf.svg)
+![plot 2](plots/seed/plot-2-0db9a394.svg)
 
 <!-- rustlab:output-end -->
 
-Re-running this block produces the *same* histogram every time. Combined
-with the inline-SVG markdown renderer, `git diff` after a re-render is
-empty unless the data, the plot code, or the renderer changed.
+Re-running this block produces the *same* histogram every time.
+Combined with the inline-SVG markdown renderer, `git diff` after a
+re-render is empty unless the data, the plot code, or the renderer
+changed. `rng("default")` resets back to the startup seed-`0` stream.
 
 ## Using a seed for matrices and integers
 
@@ -64,7 +69,8 @@ Matrix(3x4)
   [0.030317, 0.307086, 0.142642, 0.542517]
   [0.272497, 0.951131, 0.175462, 0.256766]
   [0.125221, 0.723452, 0.638876, 0.020627]
-[1×5]  9.000000  38.000000  89.000000  57.000000  51.000000
+Matrix(1x5)
+  [9.000000, 38.000000, 89.000000, 57.000000, 51.000000]
 ```
 
 <!-- rustlab:output-end -->
@@ -88,7 +94,8 @@ sample = randn(1, 4);           % freshly random — not displayed, as it would
 
 <!-- rustlab:output-start -->
 ```text
-[1×4]  0.173255  0.152296  0.930658  0.414397
+Matrix(1x4)
+  [0.173255, 0.152296, 0.930658, 0.414397]
 ```
 
 <!-- rustlab:output-end -->
@@ -96,14 +103,16 @@ sample = randn(1, 4);           % freshly random — not displayed, as it would
 ## When to seed
 
 Use `seed(N)` when:
-- the notebook commits rendered SVG / MD output to git, and you want
-  re-renders to be no-ops unless something actually changed.
+- you want a stream other than the startup seed-`0` default.
 - you're documenting a numerical experiment and want the example to
-  reproduce exactly.
+  reproduce exactly under that stream.
 - you're writing a tutorial that references specific numbers in the
   prose ("the third sample is 1.234…") — the prose stays accurate.
 
-Skip `seed()` when:
-- the noise *is* the demonstration (e.g. showing variability across
-  trials).
-- the notebook isn't being committed and re-render churn doesn't matter.
+Use `seed()` / `rng("shuffle")` when:
+- the notebook should produce a fresh sample every cold start
+  (Monte Carlo demos that must not look identical twice).
+
+Skip both when the default seed-`0` stream is fine — unseeded
+notebooks that commit rendered SVG/MD stay bit-stable across cold
+starts.

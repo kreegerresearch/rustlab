@@ -2259,12 +2259,11 @@ fn builtin_randi(args: Vec<Value>) -> Result<Value, ScriptError> {
 
 /// `seed(N)` — re-seed the shared RNG with a deterministic 64-bit value, so
 /// every subsequent `rand` / `randn` / `randi` / `rand3` / `randn3` /
-/// `sprand` call produces a reproducible sequence. Useful for notebooks
-/// that commit rendered SVG/MD output to git: a `seed(N)` line at the top
-/// of a notebook makes re-renders bit-stable.
+/// `sprand` call produces a reproducible sequence.
 ///
-/// `seed()` with no arguments re-seeds from OS entropy — restores the
-/// non-deterministic behaviour that was the default before any seed call.
+/// Process startup already uses seed `0` (MATLAB `rng('default')`
+/// semantics). `seed()` with no arguments re-seeds from OS entropy
+/// (same as `rng("shuffle")`).
 fn builtin_seed(args: Vec<Value>) -> Result<Value, ScriptError> {
     if args.is_empty() {
         crate::eval::rng::seed_rng_from_entropy();

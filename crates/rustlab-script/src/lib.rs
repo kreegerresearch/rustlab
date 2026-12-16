@@ -32,6 +32,7 @@
 pub mod ast;
 pub mod ast_hash;
 pub mod cache_host;
+pub mod cache_probe;
 pub mod cache_registry;
 pub mod cache_value;
 pub mod error;

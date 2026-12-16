@@ -6,6 +6,41 @@ several PRs while that version is current. **Breaking / behavior changes**
 get their own subsection with migration guidance — downstream script owners
 should re-validate against those entries when upgrading.
 
+## 0.3.125
+
+### Added
+- **RNG-aware persistent function cache.** User functions that draw from
+  the RNG (`rand` / `randn` / …) are cacheable when the result is
+  deterministic given the incoming generator state. The cache key mixes
+  args + incoming RNG state (+ rustlab version + RNG algorithm id); the
+  stored blob holds the **exit** RNG snapshot, restored on a hit so
+  subsequent draws match an uncached run. Self-seeding bodies
+  (`seed(N)` / `rng(N)` before any draw) omit the incoming state from
+  the key but still restore the exit state. `rng("shuffle")` / `seed()`
+  (entropy) and impure helpers (clock / I/O / plot / widget / TTY)
+  skip the store via a run-time probe — RNG draws alone are no longer
+  statically impure. Compared to MATLAB `memoize` (per-session,
+  input-only keys, stale `rand` results): rustlab keys on RNG state,
+  restores exit state, and persists across processes. See
+  `docs/functions.md` § Persistent Function Cache / RNG-aware caching.
+
+### Breaking / behavior changes
+- **Fixed default RNG seed (MATLAB-like).** Every process (REPL,
+  `rustlab run`, notebooks) now starts at seed `0`, matching MATLAB's
+  `rng('default')` semantics. Previously the generator was seeded from
+  OS entropy at startup, so unseeded scripts differed across runs.
+  `rng("default")` resets to that same state; `rng("shuffle")` /
+  `seed()` still draw from entropy.
+  - *Generator:* rustlab keeps `rand::rngs::StdRng` (ChaCha12). It is
+    **not** MATLAB's MT19937 — sequences are reproducible in rustlab
+    but not bit-identical to MATLAB. Switching to MT19937 would need a
+    new dependency and is out of scope for this change.
+  - *Migration:* scripts / notebooks that relied on entropy at startup
+    should call `rng("shuffle")` or `seed()` once near the top. Authors
+    who already call `seed(N)` are unchanged. Unseeded notebooks that
+    commit rendered SVG/MD become bit-stable across cold starts (often
+    desirable).
+
 ## 0.3.124
 
 ### Added

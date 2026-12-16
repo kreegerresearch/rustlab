@@ -21,7 +21,9 @@ env:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Pin 24.04: ubuntu-latest briefly resolved to 26.04 with incomplete
+    # apt mirrors that could not locate chktex/tidy (validate still OK).
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -35,6 +37,7 @@ jobs:
         run: |
           ok=0
           for attempt in 1 2 3; do
+            sudo rm -rf /var/lib/apt/lists/*
             if sudo apt-get update -y && sudo apt-get install -y --no-install-recommends \
               chktex \
               tidy; then

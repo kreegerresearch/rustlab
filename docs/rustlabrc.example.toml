@@ -103,6 +103,11 @@ theme = "dark"            # mocha | macchiato | frappe | latte (aliases: dark, l
 # even when this is true. --cache sets the same starting-on preference;
 # --no-cache forces it off and blocks enable. The in-memory notebook
 # prefix cache is separate and is not controlled here.
+#
+# RNG-using functions are cacheable (key includes incoming RNG state;
+# exit state restored on hit). Entries are tied to the rustlab version
+# and RNG algorithm id — bump either and old rows miss. Process startup
+# uses fixed seed 0 (not entropy); see docs/functions.md.
 enabled = false
 
 [repl]

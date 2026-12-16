@@ -41,7 +41,11 @@ use std::collections::BTreeMap;
 ///   unassigned slots). The dispatcher shapes the user-facing
 ///   return on retrieval based on the caller's `nargout`. Old
 ///   v1 blobs are silently re-computed.
-const WIRE_VERSION: u8 = 2;
+/// - **v3** — envelope adds the exit RNG snapshot after the version
+///   byte so a hit restores subsequent `rand` draws. Old v2 blobs
+///   miss and recompute.
+/// v4: exit RNG snapshot uses `RLRNG2` (draws count + seed-stable keying).
+const WIRE_VERSION: u8 = 4;
 
 /// One-byte type tags. Add new tags at the end; never recycle a tag
 /// that has ever been written, because old blobs may still reference it.
@@ -64,7 +68,9 @@ mod tag {
     pub const LOGICAL: u8 = 0x0D;
 }
 
-const ARGS_TAG: &[u8] = b"rustlab-cache/args/v1\0";
+const ARGS_TAG: &[u8] = b"rustlab-cache/args/v2\0";
+const NO_RNG_TAG: &[u8] = b"rng:none\0";
+const WITH_RNG_TAG: &[u8] = b"rng:state\0";
 
 // ── fingerprint ──────────────────────────────────────────────────────
 
@@ -165,12 +171,31 @@ pub fn feed_value(hasher: &mut blake3::Hasher, v: &Value) -> bool {
     }
 }
 
-/// Fingerprint a function's full argument list. The `ARGS_TAG`
-/// prefix domain-separates this from any other use of `feed_value`
-/// so a single argument can never collide with a one-element call.
+/// Fingerprint a function's full argument list without RNG state
+/// (pure functions, or self-seeding functions whose result does not
+/// depend on the incoming generator). Always mixes the rustlab
+/// version and RNG algorithm id so a version/algorithm bump misses.
 pub fn fingerprint_args(args: &[Value]) -> Option<[u8; 32]> {
+    fingerprint_call(args, None)
+}
+
+/// Fingerprint args plus an optional incoming RNG-state hash.
+/// `rng_state_hash = None` omits the generator from the key (pure /
+/// self-seeded). `Some` is the BLAKE3 of [`crate::eval::rng::hash_snapshot`].
+pub fn fingerprint_call(args: &[Value], rng_state_hash: Option<[u8; 32]>) -> Option<[u8; 32]> {
     let mut h = blake3::Hasher::new();
     h.update(ARGS_TAG);
+    h.update(env!("CARGO_PKG_VERSION").as_bytes());
+    h.update(crate::eval::rng::RNG_ALGO_ID);
+    match rng_state_hash {
+        None => {
+            h.update(NO_RNG_TAG);
+        }
+        Some(rh) => {
+            h.update(WITH_RNG_TAG);
+            h.update(&rh);
+        }
+    }
     h.update(&(args.len() as u64).to_le_bytes());
     for arg in args {
         if !feed_value(&mut h, arg) {
@@ -182,27 +207,51 @@ pub fn fingerprint_args(args: &[Value]) -> Option<[u8; 32]> {
 
 // ── serialize ────────────────────────────────────────────────────────
 
-/// Encode `v` into the cache wire format. Returns `None` for
-/// non-cacheable variants — the dispatcher treats this as "miss but
-/// don't store."
+/// Encode `v` plus the exit RNG snapshot into the cache wire format.
+/// Returns `None` for non-cacheable variants — the dispatcher treats
+/// this as "miss but don't store."
 pub fn serialize_value(v: &Value) -> Option<Vec<u8>> {
+    // Legacy helper used by unit tests that don't care about RNG.
+    // Production dispatch goes through [`serialize_cached_result`].
+    serialize_cached_result(v, &crate::eval::rng::capture())
+}
+
+/// Encode a cached user-function result: wire version, exit RNG
+/// snapshot, then the `Value` payload.
+pub fn serialize_cached_result(
+    v: &Value,
+    exit_rng: &crate::eval::rng::RngSnapshot,
+) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     out.push(WIRE_VERSION);
+    let rng_bytes = crate::eval::rng::encode_snapshot(exit_rng);
+    out.extend_from_slice(&(rng_bytes.len() as u32).to_le_bytes());
+    out.extend_from_slice(&rng_bytes);
     encode_value(&mut out, v)?;
     Some(out)
 }
 
-/// Decode a blob produced by [`serialize_value`]. Returns `None` for
-/// version-mismatched, truncated, or malformed blobs — the
-/// dispatcher treats this as a cache miss without surfacing the
-/// failure to the user (`serialization_skips` counter records it).
+/// Decode a blob produced by [`serialize_value`] / [`serialize_cached_result`].
+/// Returns `None` for version-mismatched, truncated, or malformed blobs —
+/// the dispatcher treats this as a cache miss (`serialization_skips`).
 pub fn deserialize_value(bytes: &[u8]) -> Option<Value> {
+    deserialize_cached_result(bytes).map(|(v, _)| v)
+}
+
+/// Decode a v3 cached blob into `(value, exit_rng)`.
+pub fn deserialize_cached_result(
+    bytes: &[u8],
+) -> Option<(Value, crate::eval::rng::RngSnapshot)> {
     let mut cur = Cursor::new(bytes);
     let v = cur.take_u8()?;
     if v != WIRE_VERSION {
         return None;
     }
-    decode_value(&mut cur)
+    let rng_len = cur.take_u32()? as usize;
+    let rng_bytes = cur.take(rng_len)?;
+    let exit_rng = crate::eval::rng::decode_snapshot(rng_bytes)?;
+    let value = decode_value(&mut cur)?;
+    Some((value, exit_rng))
 }
 
 fn encode_value(out: &mut Vec<u8>, v: &Value) -> Option<()> {
@@ -464,6 +513,11 @@ impl<'a> Cursor<'a> {
 
     fn take_u8(&mut self) -> Option<u8> {
         self.take(1).map(|b| b[0])
+    }
+
+    fn take_u32(&mut self) -> Option<u32> {
+        let bytes = self.take(4)?;
+        Some(u32::from_le_bytes(bytes.try_into().ok()?))
     }
 
     fn take_u64(&mut self) -> Option<u64> {
