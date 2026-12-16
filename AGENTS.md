@@ -9,20 +9,19 @@ Read it before making any changes.
 > **Writing `.rlab` or a notebook?** Start with [`docs/coding-guidelines.md`](docs/coding-guidelines.md).
 > Worked `.rlab` examples: [Script style for agents](docs/agent-guide.md#script-style-for-agents).
 
-## Current state / next steps (as of 2026-12-13)
+## Current state / next steps (as of 2026-12-16)
 
-**Released on `main`:** v0.3.124, tag on merge commit `03d7d8b` of [PR #208](https://github.com/kreegerresearch/rustlab/pull/208).
+**Released on `main`:** v0.3.125, tag on merge commit `9b83cfb` of [PR #209](https://github.com/kreegerresearch/rustlab/pull/209).
 
-- **0.3.124:** `[cache] enabled` and `--cache` are only the starting preference. Explicit `cache enable` / `cache disable` override that everywhere; only `--no-cache` blocks enable.
-- **0.3.123 ([PR #207](https://github.com/kreegerresearch/rustlab/pull/207)):** MATLAB `format shortE` / `longE` / `shortG` / `longG`. Bare `format` resets to `short`.
+- **0.3.125:** RNG-aware persistent function cache (key includes incoming RNG state; exit state restored on hit; self-seeding omits incoming state; run-time impurity tracking) plus **fixed default startup seed 0** (**BREAKING**). Generator stays ChaCha12 `StdRng`. `cargo-test` CI pinned to `ubuntu-24.04`.
+- **0.3.124 ([PR #208](https://github.com/kreegerresearch/rustlab/pull/208)):** `[cache] enabled` and `--cache` are only the starting preference. Explicit `cache enable` / `cache disable` override that everywhere; only `--no-cache` blocks enable.
 
-**Open PRs** (GitHub, 2026-12-13 — four drafts, all based on `main`):
+**Open PRs** (GitHub, 2026-12-16 — only two drafts; both parked, not touched):
 
-- [#209](https://github.com/kreegerresearch/rustlab/pull/209) — draft, mergeable, CI green (build / test / validate / budget). RNG-aware function cache (key includes incoming RNG state; exit state restored on hit; run-time impurity tracking) plus fixed default startup seed 0 (**BREAKING**), version 0.3.125. Generator stays ChaCha12 `StdRng`; switching to MATLAB MT19937 needs a new dependency and Michael's OK. Awaiting merge OK.
-- [#193](https://github.com/kreegerresearch/rustlab/pull/193) — draft `STATUS.md` at v0.3.108; superseded by the current [`STATUS.md`](STATUS.md) (do not close #193 from this work).
-- [#181](https://github.com/kreegerresearch/rustlab/pull/181) and [#178](https://github.com/kreegerresearch/rustlab/pull/178) — still **open** drafts (not closed). Both `mergeable_state: dirty` vs current `main`, still titled 0.3.91. parmap worker kernels / allocator (#181) and SME slot cap + NEON overflow (#178). Parked until Michael runs Apple M4 timings.
+- [#181](https://github.com/kreegerresearch/rustlab/pull/181) and [#178](https://github.com/kreegerresearch/rustlab/pull/178) — still **open** drafts, dirty vs current `main`, still titled **0.3.91** (version already taken). parmap worker kernels / allocator (#181; **never had CI**) and SME slot cap + NEON overflow (#178). Parked pending Apple M4 timings, a rebase onto `main`, a renumber to the next free version, and a CI run.
+- [#193](https://github.com/kreegerresearch/rustlab/pull/193) was **closed unmerged** on 2026-12-16 (stale `STATUS.md` at v0.3.108), superseded by [#210](https://github.com/kreegerresearch/rustlab/pull/210).
 
-**Pending Michael decisions:** merge #209; MT19937 vs ChaCha12; `serialport` crate ([`dev/plans/serialport_proposal.md`](dev/plans/serialport_proposal.md)); a no_std control-block export (not found in this repo — unverified); review of the next-steps list in [`STATUS.md`](STATUS.md).
+**Pending Michael decisions:** MT19937 vs ChaCha12; `serialport` crate ([`dev/plans/serialport_proposal.md`](dev/plans/serialport_proposal.md)); a no_std control-block export (not found in this repo — unverified); review of the next-steps list in [`STATUS.md`](STATUS.md).
 
 **Standing rules for agents** (full text below; do not duplicate): feature branches and draft PRs only; never push to `main`; no stacked PRs (base on `main`); match MATLAB unless a major measured performance cost; tests in the same change; update docs and `CHANGELOG.md`; bump the workspace version per observable-behavior PR; notebooks stay under the ~20 s CI budget; no new dependencies without approval. See [Workflow Rules](#workflow-rules) 1–12.
 
