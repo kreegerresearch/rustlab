@@ -6,6 +6,18 @@ several PRs while that version is current. **Breaking / behavior changes**
 get their own subsection with migration guidance — downstream script owners
 should re-validate against those entries when upgrading.
 
+## 0.3.126
+
+### Added
+- **Mandelbrot explorer** (`examples/math/mandelbrot_explorer.rlab`,
+  helpers in `mandelbrot_lib.rlab`): smooth escape-time colouring via
+  `parmap`, zoom / pan / bounds / history, curated landmark catalog with
+  viewport matching and markers, analytical cardioid / period-2 tests plus
+  numerical period detection, and an `input`-driven interactive loop.
+  Non-interactive demo path is CI-safe under `--plot none`. Companion
+  notebook: `examples/notebooks/mandelbrot_explorer.md`. The original
+  `examples/math/mandelbrot.rlab` benchmark is unchanged.
+
 ## 0.3.125
 
 ### Added

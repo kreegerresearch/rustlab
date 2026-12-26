@@ -5,6 +5,10 @@
 #
 # Each row is computed by a single lambda call, so parmap parallelises
 # across rows. The profiler report at the end shows the speedup.
+#
+# For interactive zoom, structure identification, and smooth colouring see:
+#   examples/math/mandelbrot_explorer.rlab
+#   examples/math/mandelbrot_lib.rlab
 
 # ── Per-row escape-time computation ──────────────────────────────────
 function row = mandelbrot_row(k)

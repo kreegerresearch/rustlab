@@ -1,0 +1,760 @@
+% mandelbrot_lib.rlab — reusable Mandelbrot zoom + structure helpers
+%
+% Load into the REPL or another script:
+%   run examples/math/mandelbrot_lib.rlab
+% then call mb_render / mb_show / mb_classify_point / mandelbrot_explore / …
+%
+% Driven demo + interactive entry point:
+%   examples/math/mandelbrot_explorer.rlab
+% Benchmark (integer escape counts, arrayfun vs parmap):
+%   examples/math/mandelbrot.rlab
+
+% ── Catalog of named structures ─────────────────────────────────────
+function cat = mb_catalog()
+  cat.names = { ...
+    "Main Cardioid", ...
+    "Period-2 Bulb", ...
+    "Period-3 Bulb", ...
+    "Seahorse Valley", ...
+    "Elephant Valley", ...
+    "Triple Spiral Valley", ...
+    "Scepter Valley", ...
+    "Mini-Mandelbrot", ...
+    "Antenna / Feigenbaum", ...
+    "Misiurewicz Tip", ...
+    "Western Filaments" ...
+  };
+  cat.re = [ ...
+    -0.25, ...
+    -1.0, ...
+    -0.125, ...
+    -0.75, ...
+    0.275, ...
+    -0.088, ...
+    -1.25, ...
+    -1.7687789, ...
+    -1.401155, ...
+    -0.77568377, ...
+    -1.75 ...
+  ];
+  cat.im = [ ...
+    0.0, ...
+    0.0, ...
+    0.744, ...
+    0.1, ...
+    0.0, ...
+    0.654, ...
+    0.02, ...
+    0.0, ...
+    0.0, ...
+    0.13646737, ...
+    0.0 ...
+  ];
+  % Half-spans for goto jumps (square viewport about the landmark).
+  cat.span = [ ...
+    1.6, ...
+    0.35, ...
+    0.12, ...
+    0.15, ...
+    0.125, ...
+    0.08, ...
+    0.08, ...
+    0.03, ...
+    0.05, ...
+    0.03, ...
+    0.2 ...
+  ];
+  % Smaller radii for "is this landmark in the current view?" matching
+  % so the large Main Cardioid jump-span does not hit every deep zoom.
+  cat.match = [ ...
+    0.75, ...
+    0.28, ...
+    0.08, ...
+    0.08, ...
+    0.06, ...
+    0.05, ...
+    0.05, ...
+    0.02, ...
+    0.03, ...
+    0.02, ...
+    0.1 ...
+  ];
+  cat.desc = { ...
+    "Central period-1 hyperbolic component (cardioid).", ...
+    "Largest bulb attached on the left (period 2).", ...
+    "Largest northern period-3 bulb on the cardioid.", ...
+    "Filament valley between the cardioid and period-2 bulb.", ...
+    "Right-hand cardioid valley with elephant-trunk filaments.", ...
+    "Spiral filament cluster north of the main cardioid.", ...
+    "Scepter-shaped filaments west of the period-2 bulb.", ...
+    "Small self-similar copy on the negative real antenna.", ...
+    "Feigenbaum point on the real axis (period-doubling tip).", ...
+    "Classic Misiurewicz point near Seahorse Valley.", ...
+    "Thin filaments along the western antenna." ...
+  };
+end
+
+% ── Viewport helpers ────────────────────────────────────────────────
+function b = mb_full_view()
+  b = [-2.5, 1.0, -1.2, 1.2];
+end
+
+function c = mb_center(b)
+  c = [(b(1) + b(2)) / 2, (b(3) + b(4)) / 2];
+end
+
+function s = mb_span(b)
+  s = [b(2) - b(1), b(4) - b(3)];
+end
+
+function mag = mb_magnification(b)
+  full = mb_full_view();
+  fs = mb_span(full);
+  s = mb_span(b);
+  mag = min(fs(1) / s(1), fs(2) / s(2));
+end
+
+function b = mb_bounds_from_center(re, im, half_span)
+  b = [re - half_span, re + half_span, im - half_span, im + half_span];
+end
+
+function b = mb_zoom_about(b, factor)
+  c = mb_center(b);
+  s = mb_span(b) / factor;
+  b = [c(1) - s(1)/2, c(1) + s(1)/2, c(2) - s(2)/2, c(2) + s(2)/2];
+end
+
+function b = mb_pan(b, dre, dim)
+  b = [b(1) + dre, b(2) + dre, b(3) + dim, b(4) + dim];
+end
+
+function n = mb_auto_iter(b)
+  mag = mb_magnification(b);
+  n = round(80 + 40 * log(mag + 1));
+  n = max(n, 80);
+  n = min(n, 2000);
+end
+
+% ── Smooth escape-time render (parmap over rows) ─────────────────────
+function row = mb_smooth_row(k, cr_lo, cr_hi, y_lo, y_hi, max_iter, nx, ny)
+  cr = linspace(cr_lo, cr_hi, nx);
+  ci = linspace(y_lo, y_hi, ny)(k);
+  zr = zeros(1, nx);
+  zi = zeros(1, nx);
+  nu = zeros(1, nx);
+  done = zeros(1, nx);
+  for iter = 1:max_iter
+    zr2 = zr .* zr;
+    zi2 = zi .* zi;
+    mag2 = zr2 + zi2;
+    newly = and(mag2 >= 4, done < 0.5);
+    if any(newly)
+      % Continuous potential: n + 1 - log2(log |z|). Just above the
+      % bailout the correction can exceed iter+1, so clamp below max_iter
+      % for a stable colormap (interior stays at max_iter).
+      raw = iter + 1 - log(0.5 .* log(mag2(newly))) ./ log(2);
+      nu(newly) = min(raw, max_iter - 1e-9);
+      done(newly) = 1;
+    end
+    zi = 2 .* zr .* zi + ci;
+    zr = zr2 - zi2 + cr;
+  end
+  nu(done < 0.5) = max_iter;
+  row = nu(:);
+end
+
+function S = mb_render(b, nx, ny, max_iter)
+  S = parmap(@(k) mb_smooth_row(k, b(1), b(2), b(3), b(4), max_iter, nx, ny), 1:ny);
+end
+
+% ── Analytical / numerical structure tests ───────────────────────────
+function yes = mb_in_cardioid(re, im)
+  q = (re - 0.25).^2 + im.^2;
+  yes = q .* (q + (re - 0.25)) < 0.25 .* im.^2;
+end
+
+function yes = mb_in_period2_bulb(re, im)
+  yes = (re + 1).^2 + im.^2 < 0.0625;
+end
+
+function info = mb_classify_point(re, im, max_iter)
+  info.re = re;
+  info.im = im;
+  info.max_iter = max_iter;
+
+  if mb_in_cardioid(re, im)
+    info.kind = "interior_cardioid";
+    info.period = 1;
+    info.nu = max_iter;
+    return;
+  end
+  if mb_in_period2_bulb(re, im)
+    info.kind = "interior_period2";
+    info.period = 2;
+    info.nu = max_iter;
+    return;
+  end
+
+  zr = 0; zi = 0;
+  escaped = false;
+  nu = max_iter;
+  iter = 1;
+  while iter <= max_iter && !escaped
+    zr2 = zr * zr;
+    zi2 = zi * zi;
+    mag2 = zr2 + zi2;
+    if mag2 >= 4
+      nu = iter + 1 - log(0.5 * log(mag2)) / log(2);
+      escaped = true;
+    else
+      tr = zr2 - zi2 + re;
+      ti = 2 * zr * zi + im;
+      zr = tr;
+      zi = ti;
+      iter = iter + 1;
+    end
+  end
+
+  info.nu = nu;
+  if escaped
+    info.kind = "exterior";
+    info.period = 0;
+    return;
+  end
+
+  % Attracting-cycle period after the transient. Looser tol helps deep
+  % mini-Mandelbrot cardioids where the multiplier is close to 1.
+  zr0 = zr; zi0 = zi;
+  period = 0;
+  tol2 = 1e-8;
+  p = 1;
+  while p <= 128 && period == 0
+    tr = zr * zr - zi * zi + re;
+    ti = 2 * zr * zi + im;
+    zr = tr;
+    zi = ti;
+    if (zr - zr0)^2 + (zi - zi0)^2 < tol2
+      period = p;
+    end
+    p = p + 1;
+  end
+  if period > 0
+    info.kind = "interior_period";
+    info.period = period;
+  else
+    info.kind = "interior_unknown";
+    info.period = -1;
+  end
+end
+
+function hits = mb_structures_in_view(b, cat)
+  % Indices whose landmark centre lies in the viewport, or whose match
+  % radius reaches the viewport centre (covers "zoomed into this feature").
+  n = length(cat.names);
+  vc = mb_center(b);
+  hits = [];
+  k = 1;
+  while k <= n
+    centre_in = cat.re(k) >= b(1) && cat.re(k) <= b(2) && cat.im(k) >= b(3) && cat.im(k) <= b(4);
+    d2 = (cat.re(k) - vc(1))^2 + (cat.im(k) - vc(2))^2;
+    near_centre = d2 <= cat.match(k)^2;
+    if centre_in || near_centre
+      hits = [hits, k];
+    end
+    k = k + 1;
+  end
+end
+
+function idx = mb_nearest_structure(b, cat)
+  c = mb_center(b);
+  n = length(cat.names);
+  best = 1;
+  best_d = (cat.re(1) - c(1))^2 + (cat.im(1) - c(2))^2;
+  k = 2;
+  while k <= n
+    d = (cat.re(k) - c(1))^2 + (cat.im(k) - c(2))^2;
+    if d < best_d
+      best_d = d;
+      best = k;
+    end
+    k = k + 1;
+  end
+  idx = best;
+end
+
+function d = mb_digit(ch)
+  % Map a one-character string to 0..9, or -1 if not a digit.
+  digits = "0123456789";
+  d = -1;
+  i = 1;
+  while i <= 10 && d < 0
+    if ch == digits(i)
+      d = i - 1;
+    end
+    i = i + 1;
+  end
+end
+
+function idx = mb_find_structure(cat, query)
+  % Match by 1-based index string ("3") or exact / substring name.
+  n = length(cat.names);
+  idx = 0;
+  % Numeric index?
+  if length(query) >= 1
+    dig = true;
+    i = 1;
+    while i <= length(query) && dig
+      dig = mb_digit(query(i)) >= 0;
+      i = i + 1;
+    end
+    if dig
+      val = 0;
+      i = 1;
+      while i <= length(query)
+        val = val * 10 + mb_digit(query(i));
+        i = i + 1;
+      end
+      if val >= 1 && val <= n
+        idx = val;
+        return;
+      end
+    end
+  end
+  % Exact name match, then case-sensitive substring.
+  k = 1;
+  while k <= n && idx == 0
+    if cat.names(k) == query
+      idx = k;
+    end
+    k = k + 1;
+  end
+  if idx > 0
+    return;
+  end
+  k = 1;
+  while k <= n && idx == 0
+    name = cat.names(k);
+    if length(query) > 0 && length(name) >= length(query)
+      pos = 1;
+      lim = length(name) - length(query) + 1;
+      while pos <= lim && idx == 0
+        if name(pos:pos + length(query) - 1) == query
+          idx = k;
+        end
+        pos = pos + 1;
+      end
+    end
+    k = k + 1;
+  end
+end
+
+% ── Plotting / overlays ─────────────────────────────────────────────
+function mb_show(S, b, cmap, cat, markers_on, title_text)
+  nx = size(S, 2);
+  ny = size(S, 1);
+  xs = linspace(b(1), b(2), nx);
+  ys = linspace(b(3), b(4), ny);
+  [X, Y] = meshgrid(xs, ys);
+
+  figure();
+  hold on;
+  imagesc(S, cmap);
+  axis("xy");
+  % Contour level outside the data range: no visible lines, but every
+  % backend stretches the heatmap into world Re/Im coordinates.
+  contour(X, Y, S, [max(max(S)) + 1], "k");
+
+  if markers_on
+    hits = mb_structures_in_view(b, cat);
+    if length(hits) > 0
+      plot(cat.re(hits), cat.im(hits), "wo");
+    end
+  end
+
+  xlabel("Re(c)");
+  ylabel("Im(c)");
+  title(title_text);
+  hold off;
+end
+
+function mb_print_identify(b, S, cat, max_iter)
+  c = mb_center(b);
+  s = mb_span(b);
+  mag = mb_magnification(b);
+  fprintf("Viewport: Re [%.6g, %.6g], Im [%.6g, %.6g]\n", b(1), b(2), b(3), b(4));
+  fprintf("Center:   %.6g %+.6gj\n", c(1), c(2));
+  fprintf("Span:     %.6g × %.6g   magnification ≈ %.3g×\n", s(1), s(2), mag);
+  fprintf("max_iter: %d (auto would be %d)\n", max_iter, mb_auto_iter(b));
+
+  if numel(S) > 0
+    inside = sum(sum(S >= max_iter - 1e-9));
+    frac = inside / numel(S);
+    fprintf("Interior fraction (escape ≥ max_iter): %.3f\n", frac);
+  end
+
+  hits = mb_structures_in_view(b, cat);
+  fprintf("Named structures overlapping this view (%d):\n", length(hits));
+  if length(hits) == 0
+    disp("  (none)");
+  else
+    i = 1;
+    while i <= length(hits)
+      k = hits(i);
+      fprintf("  %2d  %s  @ %.5g%+.5gj  — %s\n", ...
+        k, cat.names(k), cat.re(k), cat.im(k), cat.desc(k));
+      i = i + 1;
+    end
+  end
+
+  near = mb_nearest_structure(b, cat);
+  fprintf("Nearest landmark: %s (#%d)\n", cat.names(near), near);
+
+  info = mb_classify_point(c(1), c(2), max_iter);
+  fprintf("Center classification: %s  period=%d  nu=%.4g\n", ...
+    info.kind, info.period, info.nu);
+end
+
+function mb_list_catalog(cat)
+  n = length(cat.names);
+  disp("Named Mandelbrot structures:");
+  k = 1;
+  while k <= n
+    fprintf("  %2d  %-22s  % .5g%+.5gj  span=%.3g\n", ...
+      k, cat.names(k), cat.re(k), cat.im(k), cat.span(k));
+    fprintf("      %s\n", cat.desc(k));
+    k = k + 1;
+  end
+end
+
+function mb_print_help()
+  disp("Commands:");
+  disp("  help                 this list");
+  disp("  show                 re-render the current viewport");
+  disp("  identify             catalog + math summary of this view");
+  disp("  inspect              classify a point (prompts Re, Im)");
+  disp("  zoom                 zoom in about center (prompts factor, default 2)");
+  disp("  out                  zoom out (prompts factor, default 2)");
+  disp("  center               set center, keep span (prompts Re, Im)");
+  disp("  bounds               set [re_min re_max im_min im_max] (4 prompts)");
+  disp("  pan                  shift view (prompts dRe, dIm)");
+  disp("  back                 previous viewport");
+  disp("  reset                full Mandelbrot view");
+  disp("  list                 print the structure catalog");
+  disp("  goto                 jump to a structure (prompts name or number)");
+  disp("  markers on|off       toggle catalog markers on the plot");
+  disp("  cmap NAME            viridis | jet | hot | gray");
+  disp("  iter N | iter auto   fixed max_iter, or auto from zoom depth");
+  disp("  save                 write figure (prompts path .svg/.png/.html)");
+  disp("  quit                 leave the explorer");
+end
+
+% ── Interactive explorer ────────────────────────────────────────────
+function mandelbrot_explore()
+  cat = mb_catalog();
+  b = mb_full_view();
+  history = zeros(0, 4);   % rows of previous bounds
+  cmap = "hot";
+  markers_on = true;
+  nx = 320; ny = 240;
+  iter_mode = "auto";
+  max_iter = mb_auto_iter(b);
+  S = [];
+
+  disp("Mandelbrot explorer — type 'help', or 'quit' to exit.");
+  mb_list_catalog(cat);
+
+  % Initial render
+  max_iter = mb_auto_iter(b);
+  fprintf("Rendering %dx%d, max_iter=%d …\n", nx, ny, max_iter);
+  S = mb_render(b, nx, ny, max_iter);
+  mb_show(S, b, cmap, cat, markers_on, sprintf("Mandelbrot  mag≈%.3g×  iter=%d", mb_magnification(b), max_iter));
+  mb_print_identify(b, S, cat, max_iter);
+
+  line = input("mb> ", "s");
+  while length(line) > 0 && !(line == "quit" || line == "exit" || line == "q")
+    if line == "help" || line == "?"
+      mb_print_help();
+    elseif line == "show"
+      if iter_mode == "auto"
+        max_iter = mb_auto_iter(b);
+      end
+      fprintf("Rendering %dx%d, max_iter=%d …\n", nx, ny, max_iter);
+      S = mb_render(b, nx, ny, max_iter);
+      mb_show(S, b, cmap, cat, markers_on, sprintf("Mandelbrot  mag≈%.3g×  iter=%d", mb_magnification(b), max_iter));
+    elseif line == "identify"
+      mb_print_identify(b, S, cat, max_iter);
+    elseif line == "inspect"
+      re = input("  Re(c) = ");
+      im = input("  Im(c) = ");
+      info = mb_classify_point(re, im, max_iter);
+      fprintf("  %s @ %.6g%+.6gj  kind=%s  period=%d  nu=%.4g\n", ...
+        "point", info.re, info.im, info.kind, info.period, info.nu);
+      near = mb_nearest_structure([re, re, im, im], cat);
+      fprintf("  nearest landmark: %s\n", cat.names(near));
+    elseif line == "zoom" || line == "in"
+      fac = input("  zoom factor (>1 zooms in, default 2) = ");
+      if !(fac > 0)
+        fac = 2;
+      end
+      history = [history; b];
+      b = mb_zoom_about(b, fac);
+      if iter_mode == "auto"
+        max_iter = mb_auto_iter(b);
+      end
+      fprintf("Rendering %dx%d, max_iter=%d …\n", nx, ny, max_iter);
+      S = mb_render(b, nx, ny, max_iter);
+      mb_show(S, b, cmap, cat, markers_on, sprintf("Mandelbrot  mag≈%.3g×  iter=%d", mb_magnification(b), max_iter));
+    elseif line == "out"
+      fac = input("  zoom-out factor (>1 zooms out, default 2) = ");
+      if !(fac > 0)
+        fac = 2;
+      end
+      history = [history; b];
+      b = mb_zoom_about(b, 1 / fac);
+      if iter_mode == "auto"
+        max_iter = mb_auto_iter(b);
+      end
+      fprintf("Rendering %dx%d, max_iter=%d …\n", nx, ny, max_iter);
+      S = mb_render(b, nx, ny, max_iter);
+      mb_show(S, b, cmap, cat, markers_on, sprintf("Mandelbrot  mag≈%.3g×  iter=%d", mb_magnification(b), max_iter));
+    elseif line == "center"
+      re = input("  Re(center) = ");
+      im = input("  Im(center) = ");
+      s = mb_span(b);
+      history = [history; b];
+      b = [re - s(1)/2, re + s(1)/2, im - s(2)/2, im + s(2)/2];
+      if iter_mode == "auto"
+        max_iter = mb_auto_iter(b);
+      end
+      fprintf("Rendering %dx%d, max_iter=%d …\n", nx, ny, max_iter);
+      S = mb_render(b, nx, ny, max_iter);
+      mb_show(S, b, cmap, cat, markers_on, sprintf("Mandelbrot  mag≈%.3g×  iter=%d", mb_magnification(b), max_iter));
+    elseif line == "bounds"
+      re_lo = input("  re_min = ");
+      re_hi = input("  re_max = ");
+      im_lo = input("  im_min = ");
+      im_hi = input("  im_max = ");
+      if re_hi > re_lo && im_hi > im_lo
+        history = [history; b];
+        b = [re_lo, re_hi, im_lo, im_hi];
+        if iter_mode == "auto"
+          max_iter = mb_auto_iter(b);
+        end
+        fprintf("Rendering %dx%d, max_iter=%d …\n", nx, ny, max_iter);
+        S = mb_render(b, nx, ny, max_iter);
+        mb_show(S, b, cmap, cat, markers_on, sprintf("Mandelbrot  mag≈%.3g×  iter=%d", mb_magnification(b), max_iter));
+      else
+        disp("  invalid bounds (need max > min on both axes)");
+      end
+    elseif line == "pan"
+      dre = input("  dRe = ");
+      dim = input("  dIm = ");
+      history = [history; b];
+      b = mb_pan(b, dre, dim);
+      if iter_mode == "auto"
+        max_iter = mb_auto_iter(b);
+      end
+      fprintf("Rendering %dx%d, max_iter=%d …\n", nx, ny, max_iter);
+      S = mb_render(b, nx, ny, max_iter);
+      mb_show(S, b, cmap, cat, markers_on, sprintf("Mandelbrot  mag≈%.3g×  iter=%d", mb_magnification(b), max_iter));
+    elseif line == "back"
+      nh = size(history, 1);
+      if nh < 1
+        disp("  (history empty)");
+      else
+        b = history(nh, :);
+        history = history(1:nh-1, :);
+        if iter_mode == "auto"
+          max_iter = mb_auto_iter(b);
+        end
+        fprintf("Rendering %dx%d, max_iter=%d …\n", nx, ny, max_iter);
+        S = mb_render(b, nx, ny, max_iter);
+        mb_show(S, b, cmap, cat, markers_on, sprintf("Mandelbrot  mag≈%.3g×  iter=%d", mb_magnification(b), max_iter));
+      end
+    elseif line == "reset"
+      history = [history; b];
+      b = mb_full_view();
+      if iter_mode == "auto"
+        max_iter = mb_auto_iter(b);
+      end
+      fprintf("Rendering %dx%d, max_iter=%d …\n", nx, ny, max_iter);
+      S = mb_render(b, nx, ny, max_iter);
+      mb_show(S, b, cmap, cat, markers_on, sprintf("Mandelbrot  mag≈%.3g×  iter=%d", mb_magnification(b), max_iter));
+    elseif line == "list"
+      mb_list_catalog(cat);
+    elseif line == "goto"
+      q = input("  structure name or number = ", "s");
+      idx = mb_find_structure(cat, q);
+      if idx < 1
+        disp("  not found — try 'list'");
+      else
+        history = [history; b];
+        b = mb_bounds_from_center(cat.re(idx), cat.im(idx), cat.span(idx));
+        if iter_mode == "auto"
+          max_iter = mb_auto_iter(b);
+        end
+        fprintf("Jump → %s\n", cat.names(idx));
+        fprintf("Rendering %dx%d, max_iter=%d …\n", nx, ny, max_iter);
+        S = mb_render(b, nx, ny, max_iter);
+        mb_show(S, b, cmap, cat, markers_on, cat.names(idx));
+        mb_print_identify(b, S, cat, max_iter);
+      end
+    elseif line == "markers on"
+      markers_on = true;
+      disp("  markers on");
+    elseif line == "markers off"
+      markers_on = false;
+      disp("  markers off");
+    elseif length(line) >= 5 && line(1:5) == "cmap "
+      cmap = line(6:end);
+      fprintf("  colormap = %s\n", cmap);
+    elseif line == "iter auto"
+      iter_mode = "auto";
+      max_iter = mb_auto_iter(b);
+      fprintf("  max_iter auto → %d\n", max_iter);
+    elseif length(line) >= 5 && line(1:5) == "iter "
+      rest = line(6:end);
+      if rest == "auto"
+        iter_mode = "auto";
+        max_iter = mb_auto_iter(b);
+        fprintf("  max_iter auto → %d\n", max_iter);
+      else
+        % Parse a positive integer from the rest of the line.
+        dig = length(rest) >= 1;
+        i = 1;
+        while i <= length(rest) && dig
+          dig = mb_digit(rest(i)) >= 0;
+          i = i + 1;
+        end
+        if dig
+          n = 0;
+          i = 1;
+          while i <= length(rest)
+            n = n * 10 + mb_digit(rest(i));
+            i = i + 1;
+          end
+          if n >= 10
+            iter_mode = "manual";
+            max_iter = n;
+            fprintf("  max_iter = %d\n", max_iter);
+          else
+            disp("  expected max_iter >= 10");
+          end
+        else
+          disp("  usage: iter N   or   iter auto");
+        end
+      end
+    elseif line == "save"
+      path = input("  path (.svg / .png / .html) = ", "s");
+      if length(path) > 0
+        savefig(path);
+        fprintf("  wrote %s\n", path);
+      end
+    else
+      fprintf("  unknown command '%s' — type help\n", line);
+    end
+    line = input("mb> ", "s");
+  end
+  disp("Explorer done.");
+end
+
+% ── Non-interactive demo + self-checks (default path) ───────────────
+function mandelbrot_demo()
+  cat = mb_catalog();
+  nx = 96; ny = 72;   % CI-friendly; interactive mode uses 320×240
+
+  % --- Viewport math ---
+  b0 = mb_full_view();
+  if abs(mb_magnification(b0) - 1) > 1e-12
+    error("mb_magnification(full) should be 1");
+  end
+  b1 = mb_zoom_about(b0, 2);
+  if abs(mb_magnification(b1) - 2) > 1e-9
+    error("zoom×2 magnification");
+  end
+  b2 = mb_bounds_from_center(-0.75, 0.1, 0.15);
+  c2 = mb_center(b2);
+  if abs(c2(1) + 0.75) > 1e-12 || abs(c2(2) - 0.1) > 1e-12
+    error("bounds_from_center center");
+  end
+
+  % --- Analytical membership ---
+  if !mb_in_cardioid(-0.2, 0.0)
+    error("expected -0.2 in main cardioid");
+  end
+  if mb_in_cardioid(-1.0, 0.0)
+    error("-1 should not be in cardioid (it is period-2)");
+  end
+  if !mb_in_period2_bulb(-1.0, 0.0)
+    error("expected -1 in period-2 bulb");
+  end
+  if mb_in_period2_bulb(0.0, 0.0)
+    error("0 should not be in period-2 bulb");
+  end
+
+  info0 = mb_classify_point(0.0, 0.0, 200);
+  if !(info0.kind == "interior_cardioid" && info0.period == 1)
+    error("classify(0) should be interior_cardioid period 1");
+  end
+  info1 = mb_classify_point(-1.0, 0.0, 200);
+  if !(info1.kind == "interior_period2" && info1.period == 2)
+    error("classify(-1) should be interior_period2");
+  end
+  info2 = mb_classify_point(1.0, 0.0, 50);
+  if !(info2.kind == "exterior")
+    error("classify(1) should be exterior");
+  end
+
+  % --- Catalog lookup / viewport match ---
+  if mb_find_structure(cat, "3") != 3
+    error("find by index");
+  end
+  if mb_find_structure(cat, "Seahorse Valley") != 4
+    error("find by exact name");
+  end
+  if mb_find_structure(cat, "Seahorse") != 4
+    error("find by substring");
+  end
+  hits = mb_structures_in_view(b0, cat);
+  if length(hits) < 5
+    error("full view should overlap many catalog entries");
+  end
+  near = mb_nearest_structure(b2, cat);
+  if near != 4
+    error("Seahorse viewport nearest should be Seahorse Valley");
+  end
+
+  % --- Render + save a few landmark views ---
+  cmap = "hot";
+  titles = {"Full set", "Seahorse Valley", "Elephant Valley", "Mini-Mandelbrot"};
+  bounds_list = [ ...
+    mb_full_view(); ...
+    mb_bounds_from_center(cat.re(4), cat.im(4), cat.span(4)); ...
+    mb_bounds_from_center(cat.re(5), cat.im(5), cat.span(5)); ...
+    mb_bounds_from_center(cat.re(8), cat.im(8), cat.span(8)) ...
+  ];
+
+  v = 1;
+  while v <= 4
+    b = bounds_list(v, :);
+    max_iter = mb_auto_iter(b);
+    fprintf("Demo %d/4: %s  max_iter=%d\n", v, titles(v), max_iter);
+    S = mb_render(b, nx, ny, max_iter);
+    if any(any(isnan(S)))
+      error("render produced NaN");
+    end
+    if max(max(S)) > max_iter + 1e-6
+      error("smooth nu exceeded max_iter");
+    end
+    mb_show(S, b, cmap, cat, true, titles(v));
+    path = sprintf("/tmp/rustlab_mb_explorer_%d.svg", v);
+    savefig(path);
+    mb_print_identify(b, S, cat, max_iter);
+    v = v + 1;
+  end
+
+  disp("");
+  disp("Demo checks passed.");
+  disp("Saved /tmp/rustlab_mb_explorer_*.svg");
+  disp("For the interactive loop: mandelbrot_explore()");
+end

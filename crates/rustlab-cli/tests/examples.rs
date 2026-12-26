@@ -311,6 +311,38 @@ fn example_robotics_two_link_ik() {
 fn example_random() {
     run_example_ok("math", "random");
 }
+
+#[test]
+fn example_mandelbrot_explorer() {
+    // Headless demo path: self-checks + four low-res renders, then EOF at the
+    // optional "interactive" prompt. Uses --plot none so imagesc never needs a TTY.
+    let dir = TempDir::new().expect("failed to create temp dir");
+    let script = workspace_root()
+        .join("examples")
+        .join("math")
+        .join("mandelbrot_explorer.rlab");
+    let bin = env!("CARGO_BIN_EXE_rustlab");
+
+    let output = Command::new(bin)
+        .args(["run", "--plot", "none", script.to_str().unwrap()])
+        .current_dir(dir.path())
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("failed to launch rustlab for mandelbrot_explorer");
+
+    assert!(
+        output.status.success(),
+        "mandelbrot_explorer exited with {}\nstdout:\n{}\nstderr:\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("Demo checks passed."),
+        "missing demo success line; stdout:\n{stdout}"
+    );
+}
 #[test]
 fn example_toml_filter_chain() {
     run_example_ok("language", "toml_filter_chain");
