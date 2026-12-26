@@ -65,9 +65,9 @@ rustlab/
 ├── dev/
 │   └── plans/              # multi-phase development plans (see section below)
 ├── perf/                   # performance benchmarks and reports
-├── examples/               # 103 scripts organised by toolbox (one subdir per toolbox):
+├── examples/               # 114 scripts organised by toolbox (one subdir per toolbox):
 │   ├── language/           # syntax, lambdas, structs, save/load, readtable, TOML, profiling, chat_loop, vectorized_style, seeded_random_loop, logical arrays (19)
-│   ├── math/               # complex basics, trig/special, random, ML activations (4)
+│   ├── math/               # complex basics, trig/special, random, ML activations, Mandelbrot + explorer (9)
 │   ├── linalg/             # eig, matrix_ops, tensor3, rank, roots, linear_algebra, ind2sub (7)
 │   ├── stats/              # stats aggregates, all/any (2)
 │   ├── finance/            # compound growth/CAGR, loan amortization, NPV/IRR, DCF, sensitivity (5)

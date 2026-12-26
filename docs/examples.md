@@ -62,6 +62,36 @@ rustlab run examples/math/complex_basics.rlab
 
 ---
 
+## `examples/math/mandelbrot_explorer.rlab`
+
+Zoomable Mandelbrot viewer with a named-structure catalog and analytical
+membership tests. Helpers live in `examples/math/mandelbrot_lib.rlab`
+(load with `run` in the REPL). The explorer script runs a non-interactive
+demo (CI-safe under `--plot none`), then offers an `interactive` command
+loop on a TTY.
+
+```sh
+rustlab run --plot none examples/math/mandelbrot_explorer.rlab
+rustlab run examples/math/mandelbrot_explorer.rlab   # then type: interactive
+```
+
+From the REPL:
+
+```rustlab
+run examples/math/mandelbrot_lib.rlab
+b = mb_bounds_from_center(-0.75, 0.1, 0.15);
+S = mb_render(b, 320, 240, mb_auto_iter(b));
+mb_show(S, b, "hot", mb_catalog(), true, "Seahorse Valley");
+mb_print_identify(b, S, mb_catalog(), mb_auto_iter(b));
+mandelbrot_explore()   % full input loop
+```
+
+The older integer-count `arrayfun` / `parmap` benchmark remains
+`examples/math/mandelbrot.rlab`. Notebook companion:
+`examples/notebooks/mandelbrot_explorer.md`.
+
+---
+
 ## `examples/language/vectors.rlab`
 
 **Full script:**

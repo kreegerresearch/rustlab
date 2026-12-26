@@ -1,0 +1,33 @@
+% mandelbrot_explorer.rlab — zoomable Mandelbrot viewer with structure ID
+%
+% Non-interactive demo (CI / scripts):
+%   rustlab run --plot none examples/math/mandelbrot_explorer.rlab
+%
+% Interactive console (TTY; optional live viewer):
+%   rustlab run examples/math/mandelbrot_explorer.rlab
+%   then type:  interactive
+% Or from the REPL:
+%   run examples/math/mandelbrot_lib.rlab
+%   mandelbrot_explore()
+%
+% Companion benchmark (arrayfun vs parmap, integer escape counts):
+%   examples/math/mandelbrot.rlab
+%
+% Axes: imagesc alone uses cell indices; world Re/Im ticks come from the
+% documented imagesc + contour overlay pattern (docs/functions.md).
+% There is no ginput — navigation is a plain input("…","s") command loop.
+
+run mandelbrot_lib.rlab
+
+% Always run the non-interactive demo. At the end, offer an interactive
+% session if stdin provides the word "interactive" (TTY users can type it;
+% pipes/CI hit EOF and exit cleanly).
+
+mandelbrot_demo();
+
+disp("");
+disp("Type 'interactive' to enter the explorer, or press Enter / EOF to finish.");
+boot = input("> ", "s");
+if boot == "interactive"
+  mandelbrot_explore();
+end
