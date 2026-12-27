@@ -132,7 +132,10 @@ iteration counts show proportionally larger absolute savings.
 
 ## See also
 
+- [Mandelbrot explorer](mandelbrot_explorer.md) — smooth colouring,
+  landmark catalog, and structure identification (plus the interactive
+  [`mandelbrot_explorer.rlab`](../math/mandelbrot_explorer.rlab) script).
 - [Parallel Monte Carlo](parallel_montecarlo.md) — `parmap` for
   stochastic workloads with seeded RNG.
-- [`examples/math/mandelbrot.rlab`](../examples/math/mandelbrot.rlab) —
+- [`examples/math/mandelbrot.rlab`](../math/mandelbrot.rlab) —
   standalone script version with profiler output.

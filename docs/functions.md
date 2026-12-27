@@ -4947,6 +4947,79 @@ ischar("hi")    % true
 ischar(-1)      % false
 ```
 
+### `str2double(s)`
+Parse a real number from a string. Leading/trailing whitespace is ignored.
+`NaN`, `Inf`, and `-Inf` (any ASCII case) parse as those values. An empty
+string, an invalid token, embedded whitespace (`"1 2"`), or a **complex**
+form (`"1+2i"`, `"3j"`) returns real `NaN`. v1 is real-only — complex
+parse is deferred. Element-wise on a string array → real vector of the
+same length.
+
+```
+str2double("3.5")           % 3.5
+str2double("  -2.5e3 ")     % -2500
+str2double("NaN")           % NaN
+str2double("1+2i")          % NaN (real-only v1)
+str2double({"3", "x"})      % [3, NaN]
+```
+
+### `strsplit(s)` / `strsplit(s, delim)`
+Split a string into a string array. With one argument, splits on Unicode
+whitespace and drops empty pieces. With a delimiter string (or string
+array of delimiters), splits on those exact substrings; consecutive
+delimiters produce empty fields; a trailing delimiter yields a trailing
+empty field. Multi-character delimiters are matched longest-first.
+Subject must be a scalar string in v1.
+
+```
+strsplit("  a  b  c ")          % {"a", "b", "c"}
+strsplit("a,b,c", ",")          % {"a", "b", "c"}
+strsplit("a,,b,", ",")          % {"a", "", "b", ""}
+strsplit("a::b:c", {"::", ":"}) % {"a", "b", "c"}
+```
+
+### `strtrim(s)`
+Strip leading and trailing Unicode whitespace (`str.trim()`). Element-wise
+on a string array.
+
+```
+strtrim("  hi  ")           % "hi"
+strtrim({" a ", "b  "})     % {"a", "b"}
+```
+
+### `lower(s)` / `upper(s)`
+Unicode case fold. Element-wise on a string array.
+
+```
+lower("AbC")                % "abc"
+upper({"ab", "cd"})         % {"AB", "CD"}
+```
+
+### `contains(s, pattern)` / `startsWith(s, prefix)` / `endsWith(s, suffix)`
+Substring / affix tests. Scalar subject + scalar pattern → `bool`. A
+string-array subject returns a logical row of the same length. The pattern
+may be a scalar (broadcast) or a string array of matching length.
+Optional trailing `"IgnoreCase", true|false` (default `false`).
+
+```
+contains("hello", "ell")                        % true
+contains("Hello", "hello", "IgnoreCase", true)  % true
+startsWith({"foo", "bar"}, "f")                 % logical [1 0]
+endsWith("file.rlab", ".rlab")                  % true
+```
+
+### `strfind(s, pattern)`
+1-based character start indices of **every** match of `pattern` in `s`,
+including overlapping matches, as a real row vector. No match (or an empty
+pattern) → `[]`. Subject and pattern must be scalar strings in v1 (a
+string-array subject would need a cell-of-vectors return, deferred).
+
+```
+strfind("abcabc", "bc")     % [2, 5]
+strfind("aaaa", "aa")       % [1, 2, 3]  (overlapping)
+strfind("hello", "z")       % []
+```
+
 ### `keyboard` / `dbcont` / `dbquit`
 `keyboard` pauses on a terminal at `K>> ` and runs what you type in the current workspace. `return` or `dbcont` resumes the script. `dbquit` aborts it (`rustlab run` and the REPL both exit 1). `exit` and `quit` at `K>> ` stay in the session. A nested `keyboard` prompts `K2>> `.
 

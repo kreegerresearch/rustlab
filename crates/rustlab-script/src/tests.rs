@@ -24778,3 +24778,160 @@ vdp = @(t, y) [y(2); mu * (1 - y(1)^2) * y(2) - y(1)];
         assert!(y2_end.is_finite(), "y2(end) should be finite");
     }
 }
+
+/// Mandelbrot explorer helpers — viewport math, cardioid / period-2 tests,
+/// and catalog matching (mirrors `examples/math/mandelbrot_lib.rlab`).
+mod mandelbrot_explorer_math {
+    use crate::eval::value::Value;
+    use crate::{lexer, parser, Evaluator};
+
+    fn run(src: &str) -> Evaluator {
+        let src = format!("{}\n", src);
+        let tokens = lexer::tokenize(&src).expect("lex");
+        let stmts = parser::parse(tokens).expect("parse");
+        let mut ev = Evaluator::new();
+        ev.run(&stmts).expect("eval");
+        ev
+    }
+
+    fn scalar(ev: &Evaluator, name: &str) -> f64 {
+        match ev.get(name).cloned().unwrap() {
+            Value::Scalar(x) => x,
+            Value::Bool(b) => {
+                if b {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+            other => panic!("expected scalar {name}, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn zoom_and_magnification() {
+        let ev = run(r#"
+            b0 = [-2.5, 1.0, -1.2, 1.2];
+            c = [(b0(1)+b0(2))/2, (b0(3)+b0(4))/2];
+            s = [b0(2)-b0(1), b0(4)-b0(3)];
+            b1 = [c(1)-s(1)/4, c(1)+s(1)/4, c(2)-s(2)/4, c(2)+s(2)/4];
+            mag = min((b0(2)-b0(1))/(b1(2)-b1(1)), (b0(4)-b0(3))/(b1(4)-b1(3)));
+            "#);
+        assert!((scalar(&ev, "mag") - 2.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn cardioid_and_period2_membership() {
+        let ev = run(r#"
+            function yes = in_cardioid(re, im)
+              q = (re - 0.25)^2 + im^2;
+              yes = q * (q + (re - 0.25)) < 0.25 * im^2;
+            end
+            function yes = in_period2(re, im)
+              yes = (re + 1)^2 + im^2 < 0.0625;
+            end
+            a = in_cardioid(-0.2, 0);
+            b = in_cardioid(-1.0, 0);
+            c = in_period2(-1.0, 0);
+            d = in_period2(0.0, 0);
+            "#);
+        assert_eq!(scalar(&ev, "a"), 1.0);
+        assert_eq!(scalar(&ev, "b"), 0.0);
+        assert_eq!(scalar(&ev, "c"), 1.0);
+        assert_eq!(scalar(&ev, "d"), 0.0);
+    }
+
+    #[test]
+    fn catalog_substring_and_index_lookup() {
+        let ev = run(r#"
+            function d = digit(ch)
+              digits = "0123456789";
+              d = -1; i = 1;
+              while i <= 10 && d < 0
+                if ch == digits(i); d = i - 1; end
+                i = i + 1;
+              end
+            end
+            names = {"Main Cardioid", "Period-2 Bulb", "Seahorse Valley"};
+            query = "Seahorse";
+            idx = 0; k = 1;
+            while k <= length(names) && idx == 0
+              name = names(k);
+              if length(name) >= length(query)
+                pos = 1; lim = length(name) - length(query) + 1;
+                while pos <= lim && idx == 0
+                  if name(pos:pos+length(query)-1) == query; idx = k; end
+                  pos = pos + 1;
+                end
+              end
+              k = k + 1;
+            end
+            q2 = "2";
+            idx2 = digit(q2(1));
+            "#);
+        assert_eq!(scalar(&ev, "idx"), 3.0);
+        assert_eq!(scalar(&ev, "idx2"), 2.0);
+    }
+
+    #[test]
+    fn smooth_escape_row_is_finite() {
+        let ev = run(r#"
+            function row = smooth_row(k)
+              nx = 32; ny = 24; max_iter = 40;
+              cr = linspace(-2.5, 1.0, nx);
+              ci = linspace(-1.2, 1.2, ny)(k);
+              zr = zeros(1, nx); zi = zeros(1, nx);
+              nu = zeros(1, nx); done = zeros(1, nx);
+              for iter = 1:max_iter
+                zr2 = zr .* zr; zi2 = zi .* zi; mag2 = zr2 + zi2;
+                newly = and(mag2 >= 4, done < 0.5);
+                if any(newly)
+                  raw = iter + 1 - log(0.5 .* log(mag2(newly))) ./ log(2);
+                  nu(newly) = min(raw, max_iter - 1e-9);
+                  done(newly) = 1;
+                end
+                zi = 2 .* zr .* zi + ci;
+                zr = zr2 - zi2 + cr;
+              end
+              nu(done < 0.5) = max_iter;
+              row = nu(:);
+            end
+            M = arrayfun(@smooth_row, 1:24);
+            mx = max(max(M));
+            mn = min(min(M));
+            ok = all(all(isfinite(M)));
+            "#);
+        assert_eq!(scalar(&ev, "ok"), 1.0);
+        assert!(scalar(&ev, "mx") <= 40.0 + 1e-6);
+        assert!(scalar(&ev, "mn") > 0.0);
+    }
+
+    #[test]
+    fn lib_classify_and_catalog_via_run() {
+        let lib = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/math/mandelbrot_lib.rlab");
+        let lib = lib.canonicalize().expect("mandelbrot_lib.rlab");
+        let src = format!(
+            r#"
+            run "{}"
+            cat = mb_catalog();
+            n = length(cat.names);
+            b = mb_bounds_from_center(-0.75, 0.1, 0.15);
+            mag = mb_magnification(b);
+            near = mb_nearest_structure(b, cat);
+            info = mb_classify_point(0, 0, 100);
+            kind_ok = info.kind == "interior_cardioid";
+            period = info.period;
+            idx = mb_find_structure(cat, "Seahorse");
+            "#,
+            lib.display()
+        );
+        let ev = run(&src);
+        assert!(scalar(&ev, "n") >= 10.0);
+        assert!(scalar(&ev, "mag") > 1.0);
+        assert_eq!(scalar(&ev, "near"), 4.0);
+        assert_eq!(scalar(&ev, "kind_ok"), 1.0);
+        assert_eq!(scalar(&ev, "period"), 1.0);
+        assert_eq!(scalar(&ev, "idx"), 4.0);
+    }
+}

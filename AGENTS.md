@@ -65,9 +65,9 @@ rustlab/
 ├── dev/
 │   └── plans/              # multi-phase development plans (see section below)
 ├── perf/                   # performance benchmarks and reports
-├── examples/               # 103 scripts organised by toolbox (one subdir per toolbox):
+├── examples/               # 114 scripts organised by toolbox (one subdir per toolbox):
 │   ├── language/           # syntax, lambdas, structs, save/load, readtable, TOML, profiling, chat_loop, vectorized_style, seeded_random_loop, logical arrays (19)
-│   ├── math/               # complex basics, trig/special, random, ML activations (4)
+│   ├── math/               # complex basics, trig/special, random, ML activations, Mandelbrot + explorer (9)
 │   ├── linalg/             # eig, matrix_ops, tensor3, rank, roots, linear_algebra, ind2sub (7)
 │   ├── stats/              # stats aggregates, all/any (2)
 │   ├── finance/            # compound growth/CAGR, loan amortization, NPV/IRR, DCF, sensitivity (5)
@@ -1443,6 +1443,13 @@ primary     = NUMBER | STRING | IDENT
 | `input` | `input(prompt)` / `input(prompt, "s")` | One line from stdin. `"s"` returns text and does not execute it. The other form evaluates one pure expression. EOF is a clean exit (code 0). Refused in a notebook, in watch, and inside `parmap` |
 | `fgetl` | `fgetl(stdin)` | One raw line, or scalar `-1` at EOF. Never executed. Same refusal as `input` |
 | `ischar` | `ischar(x)` | True when `x` is a string |
+| `str2double` | `str2double(s)` | Parse real from string / string array; invalid, empty, or complex → `NaN` (real-only v1) |
+| `strsplit` | `strsplit(s)` / `strsplit(s, delim)` | Split on whitespace or delimiter string / string array → `StringArray` |
+| `strtrim` | `strtrim(s)` | Strip leading/trailing Unicode whitespace (element-wise) |
+| `lower` / `upper` | `lower(s)` / `upper(s)` | Case fold (element-wise on string arrays) |
+| `contains` | `contains(s, pat [, "IgnoreCase", tf])` | Substring test → `bool` / logical row |
+| `startsWith` / `endsWith` | `startsWith(s, pre)` / `endsWith(s, suf)` | Affix tests; same `"IgnoreCase"` option as `contains` |
+| `strfind` | `strfind(s, pat)` | 1-based start indices of all overlapping matches as a real row (`[]` if none); scalar strings only in v1 |
 | `logical` | `logical(x)` | Scalar `bool`, or a logical array. Exact 0 is false; any other real, including `NaN`, is true. Nonzero imag is an error |
 | `islogical` | `islogical(x)` | True for a scalar bool and for a logical array. False for numeric 0/1 |
 | `and` / `or` / `xor` | `and(a, b)` | Element-wise logical ops. Shapes match, or one side is scalar. Two scalars stay `bool`. `&&` / `||` stay short-circuit |
