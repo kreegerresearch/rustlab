@@ -5,11 +5,27 @@ interactive Mandelbrot explorer ([PR #213](https://github.com/kreegerresearch/ru
 `imagesc(x, y, C)`, on-plot `text`, string/parsing helpers, and viewer
 `ginput`.
 
-**Current phase:** Phase 0 (planning) — awaiting Michael's decisions.
-**Status:** proposed, awaiting approval. Docs only; no implementation yet.
+**Current phase:** Phase 1 (string builtins) — implemented in this PR series.
+**Status:** Phase 0 approved; Phase 1 done (v0.3.126). Phases 2–4 not started.
 **Branch convention:** one feature branch + draft PR per phase, each based
 on `main` (no stacked PRs). Version bump per observable-behavior PR
 (Workflow Rule 12).
+
+### Recorded decisions (Michael, 2026-12-27)
+
+Approved the plan with the recommended defaults for Phase 1 / open decisions
+**#5** and **#6**:
+
+5. **String v1 bundle:** ship the **full** Phase 1 table in one PR
+   (`str2double`, `strsplit`, `strtrim`, `lower`/`upper`, `contains`,
+   `startsWith`/`endsWith`, `strfind`).
+6. **`str2double` complex:** **real-only** in v1 — complex strings like
+   `"1+2i"` / `"1+2j"` return `NaN`; documented; complex parse later if
+   needed.
+
+Decisions #1–#4 and #7–#10 (ginput / text / imagesc) remain open until
+those phases start; Phase 1 alone was approved with the string-bundle
+recommendation accepted.
 
 ---
 
@@ -22,7 +38,7 @@ works today, but only by papering over four gaps:
 |-----|-----------------------------|-------------------------|
 | `imagesc(x, y, C)` | `hold on; imagesc(S); contour(X, Y, S, [max+1], "k")` — an out-of-range contour forces every backend to stretch the heatmap into Re/Im world coords | `imagesc(x, y, S, "jet")` with correct axes and no fake contour |
 | `text(x, y, str)` | No on-plot labels; structure markers via `plot(..., "wo")`; IDs printed with `fprintf`/`disp` | Named structures labelled on the plot itself |
-| String parsing | Hand-rolled digit loops; `line == "zoom"` / `line(1:5) == "cmap "` substring compares; numeric coords via expression `input`, not `str2double` | `strsplit` / `str2double` / `lower` for a clean command parser |
+| String parsing | ~~Hand-rolled digit loops; prefix compares~~ — **done in Phase 1:** explorer uses `strtrim` / `lower` / `startsWith` / `str2double` / `contains` | `strsplit` / `str2double` / `lower` for a clean command parser |
 | `ginput(n)` | Text CLI: `input("mb> ", "s")` + prompted `input` for Re/Im — no click-to-zoom | Click `n` points in `rustlab-viewer`, get `[x, y]` |
 
 EM / PDE notebooks already use the same contour-overlay pattern for
@@ -393,12 +409,13 @@ Settle these before coding starts (especially before Phase 4).
 ## Status checklist
 
 - [x] Phase 0 — plan written; roadmap pointer added
-- [ ] Michael decisions recorded (update this file)
-- [ ] Phase 1 — string builtins (not started)
+- [x] Michael decisions recorded (Phase 1 / #5–#6 approved 2026-12-27; #1–#4, #7–#10 still open for later phases)
+- [x] Phase 1 — string builtins (done, v0.3.126)
 - [ ] Phase 2 — `imagesc(x, y, C)` (not started)
 - [ ] Phase 3 — `text` (not started)
 - [ ] Phase 4 — `ginput` (not started)
 
-Do not begin Phase 1 until this plan is explicitly approved and the
-open decisions above are answered (or Phase 1 alone is approved with
-the string-bundle recommendation accepted).
+Phase 1 shipped with the full recommended string bundle and real-only
+`str2double`. Do not begin Phases 2–4 until the remaining open decisions
+for those phases are answered (or that phase alone is approved with its
+recommendation accepted).

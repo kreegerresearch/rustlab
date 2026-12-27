@@ -830,6 +830,9 @@ The `examples/` directory contains annotated scripts demonstrating common workfl
 | `examples/dsp/upfirdn.rlab` | Polyphase interpolation, decimation, and rational rate conversion |
 | `examples/dsp/fixed_point.rlab` | Fixed-point quantization and SNR bitwidth study |
 | `examples/math/ml_activations.rlab` | ML activation functions: softmax, relu, gelu, layernorm |
+| `examples/math/mandelbrot.rlab` | Mandelbrot set: `arrayfun` vs `parmap` escape-time benchmark |
+| `examples/math/mandelbrot_explorer.rlab` | Zoomable Mandelbrot explorer with structure catalog + identify |
+| `examples/math/mandelbrot_lib.rlab` | Reusable Mandelbrot helpers for the REPL (`run` then call) |
 | `examples/math/optim_fminsearch.rlab` | `fminsearch` on the Rosenbrock function |
 | `examples/math/lsqcurvefit_servo.rlab` | Servo step-response fit with `lsqcurvefit` |
 
