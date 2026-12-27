@@ -21,7 +21,7 @@ rust-version = "1.89"
 authors     = ["Michael Kreeger"]
 license     = "MIT OR Apache-2.0"
 repository  = "https://github.com/mkreeger/rustlab"
-description = "A matrix algebra and DSP toolkit — scriptable from the command line or embedded in applications"
+# Per-crate `description` is set in each member Cargo.toml (not inherited).
 
 [profile.release]
 opt-level     = 3
@@ -56,7 +56,8 @@ rustlab-core   = { path = "crates/rustlab-core",   version = "0.3.9" }
 rustlab-dsp    = { path = "crates/rustlab-dsp",    version = "0.3.9" }
 rustlab-plot   = { path = "crates/rustlab-plot",    version = "0.3.9" }
 rustlab-script = { path = "crates/rustlab-script",  version = "0.3.9" }
-rustlab-notebook = { path = "crates/rustlab-notebook", version = "0.3.9", default-features = false }
+# rustlab-notebook is a workspace member / standalone binary only — no
+# other crate depends on it, so it is not listed here.
 rustlab-proto  = { path = "crates/rustlab-proto",   version = "0.3.9" }
 rustlab-cache  = { path = "crates/rustlab-cache",   version = "0.3.9" }
 rustlab-config = { path = "crates/rustlab-config",  version = "0.3.9" }

@@ -8,6 +8,20 @@ should re-validate against those entries when upgrading.
 
 ## 0.3.126
 
+### Internal
+- **Warning audit for release.** Cleared Cargo manifest unused-workspace
+  lints (`rustlab-notebook` workspace dep; unused `description` package
+  field), per-crate unused dependencies (`tower-http` in notebook;
+  unused `rmp-serde` on plot's viewer feature; direct `serde` /
+  `rmp-serde` on viewer that only came through `rustlab-proto`; unused
+  optional `ndarray-linalg` / `linalg` feature on core), rustc test
+  warnings (unused helper / non-snake_case names), and deny-level clippy
+  findings (`approx_constant`, `erasing_op`, identical if-branches).
+  Pre-release procedure in `AGENTS.md` now requires a Cargo manifest
+  (workspace + per-crate `unused_dependencies`) / rustc / clippy warning
+  audit before tagging. Style/complexity clippy warnings remain advisory
+  pending a dedicated cleanup pass.
+
 ### Added
 - **MATLAB-compatible string / parsing builtins (Phase 1).**
   `str2double`, `strsplit`, `strtrim`, `lower` / `upper`, `contains`,

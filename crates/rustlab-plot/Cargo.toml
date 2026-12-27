@@ -10,7 +10,7 @@ description = "Terminal and SVG plotting for rustlab"
 
 [features]
 default = []
-viewer  = ["dep:rustlab-proto", "dep:rmp-serde"]
+viewer  = ["dep:rustlab-proto"]
 
 [dependencies]
 rustlab-core.workspace = true
@@ -36,9 +36,9 @@ plotters   = { version = "0.3", default-features = false, features = [
     "full_palette",
 ] }
 
-# Optional viewer deps (only pulled in with `--features viewer`)
+# Optional viewer client (only pulled in with `--features viewer`).
+# msgpack encode/decode lives in rustlab-proto (which depends on rmp-serde).
 rustlab-proto = { workspace = true, optional = true }
-rmp-serde     = { workspace = true, optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

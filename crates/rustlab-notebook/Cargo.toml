@@ -49,8 +49,9 @@ blake3                   = { version = "1",   optional = true }
 # Origin + Host checks, no session token (see `server/auth.rs` and
 # `docs/security.md`).
 axum                     = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws", "json", "query"] }
-tokio                    = { version = "1",   default-features = false, features = ["rt", "macros", "net", "io-util", "time", "sync", "signal"] }
-tower-http               = { version = "0.6", default-features = false, features = ["fs"] }
+# `fs` is required for `tokio::fs` in the watch server (save / annotate /
+# raw file reads). Previously pulled in transitively via unused `tower-http`.
+tokio                    = { version = "1",   default-features = false, features = ["rt", "macros", "net", "io-util", "time", "sync", "signal", "fs"] }
 rand.workspace           = true
 
 [dev-dependencies]

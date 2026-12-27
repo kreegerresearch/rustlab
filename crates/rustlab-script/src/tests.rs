@@ -10404,13 +10404,6 @@ mod sparse_tests {
         }
     }
 
-    fn get_vec(ev: &Evaluator, name: &str) -> ndarray::Array1<num_complex::Complex<f64>> {
-        match ev.get(name).unwrap() {
-            Value::Vector(v) => (**v).clone(),
-            other => panic!("expected vector for '{name}', got {other:?}"),
-        }
-    }
-
     /// An `n×1` result (sparse `\`, `spsolve`, `linsolve`), as a vector.
     fn get_column(ev: &Evaluator, name: &str) -> ndarray::Array1<num_complex::Complex<f64>> {
         let m = get_matrix(ev, name);
@@ -18234,7 +18227,7 @@ mod sparameters_phase4_tests {
     }
 
     #[test]
-    fn rfplot_default_dB_panel_values_match_attenuator() {
+    fn rfplot_default_db_panel_values_match_attenuator() {
         // |S21| of a 10 dB pad = 0.31623 → 20·log10 = -10 dB.
         // |S11| = 0 → -200 dB floor (mag2db clamp).
         let state = rfplot_figure_state(&format!("{ATT_10DB_SETUP}\n rfplot(s);"));
@@ -18293,7 +18286,7 @@ mod sparameters_phase4_tests {
     }
 
     #[test]
-    fn rfplot_phase_of_real_positive_S_is_zero() {
+    fn rfplot_phase_of_real_positive_s_is_zero() {
         let state = rfplot_figure_state(&format!("{ATT_10DB_SETUP}\n rfplot(s, \"phase\", 2, 1);"));
         let sp = state.current();
         let y = &sp.series.iter().find(|s| s.label == "S21").unwrap().y_data;
@@ -18578,7 +18571,7 @@ mod sparameters_phase5_tests {
     }
 
     #[test]
-    fn insertion_loss_10dB_pad_reads_10dB() {
+    fn insertion_loss_10db_pad_reads_10db() {
         let ev = run(&format!("{ATT_10DB_SETUP}\n il = insertion_loss(s, 2, 1);"));
         for v in extract_real_vec(&ev, "il") {
             assert!((v - 10.0).abs() < 1e-12, "IL: {v}");
@@ -18686,7 +18679,7 @@ mod sparameters_phase5_tests {
     }
 
     #[test]
-    fn gainmax_matched_pad_is_minus_10dB() {
+    fn gainmax_matched_pad_is_minus_10db() {
         let ev = run(&format!("{ATT_10DB_SETUP}\n g = gainmax(s);"));
         for v in extract_real_vec(&ev, "g") {
             assert!((v - (-10.0)).abs() < 1e-6, "MAG: {v}");
@@ -19021,7 +19014,7 @@ mod sparameters_phase6_tests {
     // ─── s2td ──────────────────────────────────────────────────────────────
 
     #[test]
-    fn s2td_returns_real_time_vector_of_length_2N() {
+    fn s2td_returns_real_time_vector_of_length_2n() {
         let src = "
             % A flat S21 across 8 freq points → impulse response is a delta.
             S = zeros3(8, 2, 2);
