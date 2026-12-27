@@ -646,11 +646,14 @@ before continuing.
 cargo fmt --all -- --check                          # mandatory — must pass
 
 # Cargo manifest lints (newer Cargo emits these; older toolchains may stay
-# quiet — still cross-check root Cargo.toml against every crates/*/Cargo.toml).
-# Unused [workspace.dependencies] / [workspace.package] fields must be zero.
-cargo build --release --bin rustlab --features viewer 2>&1 | tee /tmp/rl-manifest.log
-# Fail the release if Cargo reported unused-workspace / unused-field warnings:
-! rg -qi 'unused workspace|unused field|cargo::' /tmp/rl-manifest.log
+# quiet — still audit by hand). Cover the whole workspace, not only the
+# rustlab binary: unused workspace deps/fields AND per-crate unused deps.
+cargo build --workspace --all-targets --all-features 2>&1 | tee /tmp/rl-manifest.log
+cargo build --release --bin rustlab --features viewer 2>&1 | tee -a /tmp/rl-manifest.log
+cargo build -p rustlab-notebook --features mermaid 2>&1 | tee -a /tmp/rl-manifest.log
+# Fail the release on any Cargo manifest warning (unused workspace deps /
+# package fields, unused per-crate dependencies, …):
+! rg -qi 'unused workspace|unused field|unused dependency|cargo::' /tmp/rl-manifest.log
 
 # rustc warnings must be zero across the configs release / CI use:
 cargo check --workspace --all-targets               # must be warning-free
@@ -667,14 +670,29 @@ cargo clippy --workspace --all-targets --features viewer
 
 `cargo fmt --check` must pass with no diff.
 
-**Cargo manifests.** Root `[workspace.dependencies]` may only list crates that
-at least one member inherits (`foo.workspace = true` / `{ workspace = true }`).
-Root `[workspace.package]` may only list fields that members inherit
-(`field.workspace = true`). Per-crate `description` strings are intentional —
-do not put `description` in `[workspace.package]` unless every member inherits
-it. A newer Cargo emits `cargo::unused_workspace_dependencies` /
-`cargo::unused_workspace_package_fields`; older toolchains may stay quiet, so
-still audit by hand before a release.
+**Cargo manifests.** Three checks, all mandatory before a release:
+
+1. **Unused workspace deps / package fields.** Root
+   `[workspace.dependencies]` may only list crates that at least one member
+   inherits (`foo.workspace = true` / `{ workspace = true }`). Root
+   `[workspace.package]` may only list fields that members inherit
+   (`field.workspace = true`). Per-crate `description` strings are
+   intentional — do not put `description` in `[workspace.package]` unless
+   every member inherits it. Newer Cargo emits
+   `cargo::unused_workspace_dependencies` /
+   `cargo::unused_workspace_package_fields`.
+2. **Unused per-crate dependencies.** Every entry in a member's
+   `[dependencies]`, `[dev-dependencies]`, and `[build-dependencies]`
+   (including `target.'…'.dependencies`) must be referenced from that
+   crate's `src/`, `tests/`, `benches/`, `examples/`, or `build.rs`. Newer
+   Cargo warns with `cargo::unused_dependencies` (e.g. an unused
+   `tower-http`). Do not drop a dep that is only used behind a feature
+   flag, as a proc-macro / build / test dep, or only via a rename —
+   verify under default features, `--all-features`, and the release
+   feature matrix (`viewer`, `mermaid`) before removing.
+3. **Hand audit on older Cargo.** Toolchains that predate these lints stay
+   quiet; still cross-check root `Cargo.toml` against every
+   `crates/*/Cargo.toml` and grep each declared dep for a real use site.
 
 **rustc.** Treat any `warning:` from the check / test-compile commands above
 as a release blocker (unused code, non-snake_case items, unused imports, …).
@@ -1041,8 +1059,8 @@ rustlab run examples/dsp/lowpass.rlab   # must exit 0 with a plot
 - `src/dense_eig/` — hand-rolled dense eigendecomposition behind `eig`, `roots`, `lqr`, `dlqr` and `care` (Golub & Van Loan ch. 7–8; Wilkinson & Reinsch). `mod.rs` dispatches on structure, scales by the largest entry, and normalises eigenvectors (unit 2-norm; complex ones rotated so the largest component is real). `hermitian.rs`: Householder tridiagonalisation, a diagonal phase that makes the tridiagonal real, implicit QL (`tql2`) — real ascending eigenvalues, orthonormal vectors. `real.rs`: `orthes` + Francis double-shift `hqr2` with back substitution — exact conjugate pairs. `complex.rs`: Householder Hessenberg + single-shift complex QR on the active block + triangular back substitution. `balance.rs`: power-of-two diagonal balancing for the two general paths. Every QR iteration deflates on the active unreduced block (block-diagonal input converges block by block) and errors instead of returning an unconverged value (symmetric QL after 30 iterations per eigenvalue; real and complex QR after 60). Tests in `tests.rs`; Octave cases in `tests/octave/` (`eig blockdiag`, `eig huge`, …).
 - `src/sparse_eig/` — hand-rolled sparse eigensolvers (Saad, *Numerical Methods for Large Eigenvalue Problems*, 2011). `lanczos.rs` builds a symmetric tridiagonal `T_m` via Lanczos with full reorthogonalization for Hermitian inputs; `arnoldi.rs` builds an upper-Hessenberg `H_m` via Arnoldi for general inputs; `sym_eig.rs` extracts eigenpairs from the small dense symmetric subproblem via cyclic Jacobi rotations; `hessenberg_eig.rs` does the same for non-symmetric subproblems by calling `dense_eig::eig`. Public `eigs(A, n, which, ...)` and `eigs_gen(A, B, n, which, ...)` entry points dispatch to the appropriate path.
 
-**Feature flags:**
-- `linalg` — enables optional `ndarray-linalg` dependency for future matrix decompositions
+**Feature flags:** none (decompositions are hand-rolled in-tree; do not reintroduce an
+`ndarray-linalg` feature without a Rule 10 trade-off study).
 
 ---
 
@@ -1788,9 +1806,12 @@ Window names: `"hann"`, `"hamming"`, `"blackman"`, `"rectangular"`, `"kaiser"`
 
 ### Add matrix decompositions (future)
 
-1. Create `crates/rustlab-linalg/` depending on `rustlab-core` with `linalg` feature
+Prefer extending the in-tree hand-rolled solvers (`dense_eig`, `sparse_eig`,
+QR / SVD paths) under Rule 10. If a new crate is warranted:
+
+1. Create `crates/rustlab-linalg/` depending on `rustlab-core` only
 2. Implement `Decomposable` + the appropriate marker trait on `CMatrix`
-3. Enable feature in workspace: `rustlab-core = { ..., features = ["linalg"] }`
+3. Do not pull in BLAS/LAPACK wrappers without a written Rule 10 trade-off
 
 ---
 
