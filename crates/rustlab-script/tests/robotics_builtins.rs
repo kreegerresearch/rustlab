@@ -1,7 +1,7 @@
 //! MATLAB-compatible rotations / SE(3) / FK / IK script builtins.
 
 use rustlab_script::{Evaluator, Value};
-use std::f64::consts::PI;
+use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
 fn eval(src: &str) -> Evaluator {
     let src = format!("{src}\n");
@@ -74,12 +74,12 @@ fn rotx_and_quat_matlab_examples() {
     close(n[0][0], -1.0, 1e-12);
     close(n[0][1], 1.0, 1e-12);
     let qq = matrix_re(&ev, "Q");
-    close(qq[0][0], 0.7071067811865476, 1e-12);
-    close(qq[0][2], 0.7071067811865476, 1e-12);
+    close(qq[0][0], FRAC_1_SQRT_2, 1e-12);
+    close(qq[0][2], FRAC_1_SQRT_2, 1e-12);
     let e = matrix_re(&ev, "E");
     close(e[0][1], PI / 2.0, 1e-12);
     let q2 = matrix_re(&ev, "Q2");
-    close(q2[0][0].abs(), 0.7071067811865476, 1e-12);
+    close(q2[0][0].abs(), FRAC_1_SQRT_2, 1e-12);
 }
 
 #[test]

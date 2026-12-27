@@ -448,7 +448,7 @@ mod tests {
     }
 
     #[test]
-    fn insertion_loss_of_10dB_attenuator_is_10dB() {
+    fn insertion_loss_of_10db_attenuator_is_10db() {
         let s = s_matched_attenuator(10.0, 3);
         let il = insertion_loss_db(&s, 1, 0);
         for x in il {
@@ -512,7 +512,7 @@ mod tests {
     }
 
     #[test]
-    fn gainmax_of_10dB_attenuator_is_minus_10dB() {
+    fn gainmax_of_10db_attenuator_is_minus_10db() {
         // |S21|/|S12| = 1; K = 5.05; MAG = K − √(K²−1) = 5.05 − √24.5025
         //  ≈ 5.05 − 4.95 ≈ 0.10. 10·log10(0.10) ≈ -10 dB.
         let s = s_matched_attenuator(10.0, 1);

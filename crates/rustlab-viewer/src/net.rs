@@ -318,8 +318,8 @@ mod tests {
             assert_eq!(mode, 0o600, "viewer socket must be mode 0600, got {mode:o}");
         }
 
-        client_session(&sock, (111u32 << 16) | 0);
-        client_session(&sock, (222u32 << 16) | 0);
+        client_session(&sock, 111u32 << 16); // PID prefix | local counter 0
+        client_session(&sock, 222u32 << 16);
 
         std::env::remove_var("RUSTLAB_VIEWER_SOCK");
         let _ = std::fs::remove_file(&sock);
@@ -346,8 +346,8 @@ mod tests {
 
         let p1 = sock.clone();
         let p2 = sock.clone();
-        let a = std::thread::spawn(move || client_session(&p1, (111u32 << 16) | 0));
-        let b = std::thread::spawn(move || client_session(&p2, (222u32 << 16) | 0));
+        let a = std::thread::spawn(move || client_session(&p1, 111u32 << 16));
+        let b = std::thread::spawn(move || client_session(&p2, 222u32 << 16));
         a.join().unwrap();
         b.join().unwrap();
 

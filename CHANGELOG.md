@@ -8,6 +8,15 @@ should re-validate against those entries when upgrading.
 
 ## 0.3.126
 
+### Internal
+- **Warning audit for release.** Cleared Cargo manifest unused-workspace
+  lints (`rustlab-notebook` workspace dep; unused `description` package
+  field), rustc test warnings (unused helper / non-snake_case names), and
+  deny-level clippy findings (`approx_constant`, `erasing_op`, identical
+  if-branches). Pre-release procedure in `AGENTS.md` now requires a Cargo
+  manifest / rustc / clippy warning audit before tagging. Style/complexity
+  clippy warnings remain advisory pending a dedicated cleanup pass.
+
 ### Added
 - **MATLAB-compatible string / parsing builtins (Phase 1).**
   `str2double`, `strsplit`, `strtrim`, `lower` / `upper`, `contains`,

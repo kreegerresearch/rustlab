@@ -881,6 +881,7 @@ fn solve_spd(a: &[Vec<f64>], b: &[f64]) -> Result<Vec<f64>, CoreError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f64::consts::FRAC_1_SQRT_2;
 
     fn assert_close(a: f64, b: f64, tol: f64) {
         assert!(
@@ -1005,7 +1006,7 @@ mod tests {
     #[test]
     fn eul2quat_zyx_matlab() {
         let q = eul2quat([0.0, PI / 2.0, 0.0], "ZYX").unwrap();
-        assert_quat_close(q, [0.7071067811865476, 0.0, 0.7071067811865476, 0.0], 1e-12);
+        assert_quat_close(q, [FRAC_1_SQRT_2, 0.0, FRAC_1_SQRT_2, 0.0], 1e-12);
     }
 
     #[test]
@@ -1022,12 +1023,12 @@ mod tests {
     fn rotm2quat_matlab() {
         let r = [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]];
         let q = rotm2quat(&r);
-        assert_quat_close(q, [0.7071067811865476, 0.0, 0.7071067811865476, 0.0], 1e-12);
+        assert_quat_close(q, [FRAC_1_SQRT_2, 0.0, FRAC_1_SQRT_2, 0.0], 1e-12);
     }
 
     #[test]
     fn quat2eul_zyx_matlab() {
-        let e = quat2eul([0.7071, 0.7071, 0.0, 0.0], "ZYX").unwrap();
+        let e = quat2eul([FRAC_1_SQRT_2, FRAC_1_SQRT_2, 0.0, 0.0], "ZYX").unwrap();
         assert_close(e[0], 0.0, 1e-3);
         assert_close(e[1], 0.0, 1e-3);
         assert_close(e[2], PI / 2.0, 1e-3);
