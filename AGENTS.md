@@ -645,11 +645,12 @@ before continuing.
 ```sh
 cargo fmt --all -- --check                          # mandatory — must pass
 
-# Cargo manifest lints (newer Cargo; also audit by hand on older toolchains):
-# unused [workspace.dependencies] entries and unused [workspace.package] fields
-# must be zero. Cross-check root Cargo.toml against every crates/*/Cargo.toml.
-cargo build --release --bin rustlab --features viewer 2>&1 \
-  | rg -i 'unused workspace|unused field|cargo::' && false || true
+# Cargo manifest lints (newer Cargo emits these; older toolchains may stay
+# quiet — still cross-check root Cargo.toml against every crates/*/Cargo.toml).
+# Unused [workspace.dependencies] / [workspace.package] fields must be zero.
+cargo build --release --bin rustlab --features viewer 2>&1 | tee /tmp/rl-manifest.log
+# Fail the release if Cargo reported unused-workspace / unused-field warnings:
+! rg -qi 'unused workspace|unused field|cargo::' /tmp/rl-manifest.log
 
 # rustc warnings must be zero across the configs release / CI use:
 cargo check --workspace --all-targets               # must be warning-free
