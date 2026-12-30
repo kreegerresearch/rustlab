@@ -705,6 +705,12 @@ Mixed sparse+dense pairs auto-promote to dense.
 | `input(prompt)` / `input(prompt, "s")` | Read one line. `"s"` returns the text and does not execute it. The other form evaluates one pure expression. End of stdin exits 0. Refused in a notebook, in `notebook watch`, and inside `parmap` |
 | `fgetl(stdin)` | One raw line, or the scalar `-1` at EOF. Never executed. Same notebook / `parmap` refusal as `input` |
 | `ischar(x)` | True for a string. `ischar` of `fgetl`'s `-1` is false |
+| `str2double(s)` | Parse real number from string / string array; invalid, empty, or complex → `NaN` (real-only v1) |
+| `strsplit(s)` / `strsplit(s, delim)` | Split on whitespace or delimiter string / string array → `StringArray` |
+| `strtrim(s)` | Strip leading/trailing Unicode whitespace (element-wise) |
+| `lower(s)` / `upper(s)` | Case fold (element-wise) |
+| `contains(s, pat)` / `startsWith` / `endsWith` | Substring / affix test → `bool` / logical; optional `"IgnoreCase", true` |
+| `strfind(s, pat)` | 1-based start indices of all (overlapping) matches as a real row (`[]` if none) |
 | `keyboard` | On a terminal, pause at `K>> `. `return` or `dbcont` resumes. `dbquit` aborts (exit 1). Errors when stdin is not a terminal |
 | `dbcont` / `dbquit` | Resume or abort a `keyboard` session. Error outside a session, and when stdin is not a terminal |
 | `fprintf(fmt, args...)` | Formatted print. Specifiers: `%d %i %u %o %x %X %f %e %E %g %G %c %s %%`. Flags: `- +` space `0 # ,` (`*` width, `.*` precision). Escapes: `\n \t \r \b \f \\`. One scalar or string per specifier. `Inf`/`-Inf`/`NaN`. |

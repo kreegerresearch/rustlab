@@ -55,6 +55,8 @@ mod math_audit;
 #[cfg(test)]
 mod solve_factor;
 #[cfg(test)]
+mod strings_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod testutil;

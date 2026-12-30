@@ -459,18 +459,11 @@ impl FigureWindow {
                             });
                         if let Some(labels) = cat_labels {
                             plot = plot.x_axis_formatter(move |mark, _range| {
-                                let idx = mark.value.round() as usize;
                                 labels
                                     .iter()
                                     .find(|(x, _)| (*x - mark.value).abs() < 0.5)
                                     .map(|(_, l)| l.clone())
-                                    .unwrap_or_else(|| {
-                                        if idx < labels.len() {
-                                            String::new()
-                                        } else {
-                                            String::new()
-                                        }
-                                    })
+                                    .unwrap_or_default()
                             });
                         }
 
@@ -499,8 +492,8 @@ impl FigureWindow {
                         if has_bounds {
                             // Auto-fit is disabled when explicit bounds are set
                             plot = plot.auto_bounds([
-                                panel.xlim.0.is_none().into(),
-                                panel.ylim.0.is_none().into(),
+                                panel.xlim.0.is_none(),
+                                panel.ylim.0.is_none(),
                             ]);
                         }
 

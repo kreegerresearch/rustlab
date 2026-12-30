@@ -7,7 +7,7 @@ go before any phase starts.
 of MATLAB's System Identification Toolbox, building toward a **surrogate-modeling
 pipeline** (excite a high-fidelity model or plant → fit a cheap linear model →
 validate → hand off to control design).
-**Surveyed against:** rustlab `main` at 0.3.125 (post [#209](https://github.com/kreegerresearch/rustlab/pull/209)); MathWorks System Identification docs (R2026b pages for `iddata`, `idinput`, estimation commands, `arx`, `n4sid`, `compare`, residual analysis, order selection, reduced-order / surrogate modeling).
+**Surveyed against:** rustlab `main` at 0.3.126 (post [#215](https://github.com/kreegerresearch/rustlab/pull/215)); MathWorks System Identification docs (R2026b pages for `iddata`, `idinput`, estimation commands, `arx`, `n4sid`, `compare`, residual analysis, order selection, reduced-order / surrogate modeling). The 0.3.126 string builtins do not change the feasibility map below: `impulse`, `detrend`, and the SysID estimators are still absent.
 
 This file does **not** authorize implementation. Explicit approval is required
 before Phase 1 code lands (Workflow Rule 1).

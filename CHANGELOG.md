@@ -6,6 +6,45 @@ several PRs while that version is current. **Breaking / behavior changes**
 get their own subsection with migration guidance — downstream script owners
 should re-validate against those entries when upgrading.
 
+## 0.3.126
+
+### Internal
+- **Warning audit for release.** Cleared Cargo manifest unused-workspace
+  lints (`rustlab-notebook` workspace dep; unused `description` package
+  field), per-crate unused dependencies (`tower-http` in notebook;
+  unused `rmp-serde` on plot's viewer feature; direct `serde` /
+  `rmp-serde` on viewer that only came through `rustlab-proto`; unused
+  optional `ndarray-linalg` / `linalg` feature on core), rustc test
+  warnings (unused helper / non-snake_case names), and deny-level clippy
+  findings (`approx_constant`, `erasing_op`, identical if-branches).
+  Pre-release procedure in `AGENTS.md` now requires a Cargo manifest
+  (workspace + per-crate `unused_dependencies`) / rustc / clippy warning
+  audit before tagging. Style/complexity clippy warnings remain advisory
+  pending a dedicated cleanup pass.
+
+### Added
+- **MATLAB-compatible string / parsing builtins (Phase 1).**
+  `str2double`, `strsplit`, `strtrim`, `lower` / `upper`, `contains`,
+  `startsWith` / `endsWith`, and `strfind`. Element-wise over `Str` and
+  `StringArray` where MATLAB would; `"IgnoreCase"` name-value on the
+  substring / affix tests. `str2double` is **real-only** in v1 —
+  complex forms like `"1+2i"` return `NaN` (documented). `strfind`
+  returns every overlapping 1-based start index as a real row (`[]` if
+  none); string-array subjects are not supported in v1. See
+  `dev/plans/interactive_plotting_and_strings.md` Phase C / Phase 1 and
+  `docs/functions.md` § Language.
+- **Mandelbrot explorer** (`examples/math/mandelbrot_explorer.rlab`,
+  helpers in `mandelbrot_lib.rlab`): smooth escape-time colouring via
+  `parmap`, zoom / pan / bounds / history, curated landmark catalog with
+  viewport matching and markers, analytical cardioid / period-2 tests plus
+  numerical period detection, and an `input`-driven interactive loop that
+  uses the new string builtins (`strtrim` / `lower` / `startsWith` /
+  `str2double` / `contains` / `strfind`). Non-interactive demo path is
+  CI-safe under `--plot none`. Companion notebook:
+  `examples/notebooks/mandelbrot_explorer.md`. The original
+  `examples/math/mandelbrot.rlab` benchmark is unchanged.
+
+
 ## 0.3.125
 
 ### Added

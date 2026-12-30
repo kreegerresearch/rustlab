@@ -9,20 +9,19 @@ Read it before making any changes.
 > **Writing `.rlab` or a notebook?** Start with [`docs/coding-guidelines.md`](docs/coding-guidelines.md).
 > Worked `.rlab` examples: [Script style for agents](docs/agent-guide.md#script-style-for-agents).
 
-## Current state / next steps (as of 2026-12-13)
+## Current state / next steps (as of 2026-12-16)
 
-**Released on `main`:** v0.3.124, tag on merge commit `03d7d8b` of [PR #208](https://github.com/kreegerresearch/rustlab/pull/208).
+**Released on `main`:** v0.3.125, tag on merge commit `9b83cfb` of [PR #209](https://github.com/kreegerresearch/rustlab/pull/209).
 
-- **0.3.124:** `[cache] enabled` and `--cache` are only the starting preference. Explicit `cache enable` / `cache disable` override that everywhere; only `--no-cache` blocks enable.
-- **0.3.123 ([PR #207](https://github.com/kreegerresearch/rustlab/pull/207)):** MATLAB `format shortE` / `longE` / `shortG` / `longG`. Bare `format` resets to `short`.
+- **0.3.125:** RNG-aware persistent function cache (key includes incoming RNG state; exit state restored on hit; self-seeding omits incoming state; run-time impurity tracking) plus **fixed default startup seed 0** (**BREAKING**). Generator stays ChaCha12 `StdRng`. `cargo-test` CI pinned to `ubuntu-24.04`.
+- **0.3.124 ([PR #208](https://github.com/kreegerresearch/rustlab/pull/208)):** `[cache] enabled` and `--cache` are only the starting preference. Explicit `cache enable` / `cache disable` override that everywhere; only `--no-cache` blocks enable.
 
-**Open PRs** (GitHub, 2026-12-13 — four drafts, all based on `main`):
+**Open PRs** (GitHub, 2026-12-16 — only two drafts; both parked, not touched):
 
-- [#209](https://github.com/kreegerresearch/rustlab/pull/209) — draft, mergeable, CI green (build / test / validate / budget). RNG-aware function cache (key includes incoming RNG state; exit state restored on hit; run-time impurity tracking) plus fixed default startup seed 0 (**BREAKING**), version 0.3.125. Generator stays ChaCha12 `StdRng`; switching to MATLAB MT19937 needs a new dependency and Michael's OK. Awaiting merge OK.
-- [#193](https://github.com/kreegerresearch/rustlab/pull/193) — draft `STATUS.md` at v0.3.108; superseded by the current [`STATUS.md`](STATUS.md) (do not close #193 from this work).
-- [#181](https://github.com/kreegerresearch/rustlab/pull/181) and [#178](https://github.com/kreegerresearch/rustlab/pull/178) — still **open** drafts (not closed). Both `mergeable_state: dirty` vs current `main`, still titled 0.3.91. parmap worker kernels / allocator (#181) and SME slot cap + NEON overflow (#178). Parked until Michael runs Apple M4 timings.
+- [#181](https://github.com/kreegerresearch/rustlab/pull/181) and [#178](https://github.com/kreegerresearch/rustlab/pull/178) — still **open** drafts, dirty vs current `main`, still titled **0.3.91** (version already taken). parmap worker kernels / allocator (#181; **never had CI**) and SME slot cap + NEON overflow (#178). Parked pending Apple M4 timings, a rebase onto `main`, a renumber to the next free version, and a CI run.
+- [#193](https://github.com/kreegerresearch/rustlab/pull/193) was **closed unmerged** on 2026-12-16 (stale `STATUS.md` at v0.3.108), superseded by [#210](https://github.com/kreegerresearch/rustlab/pull/210).
 
-**Pending Michael decisions:** merge #209; MT19937 vs ChaCha12; `serialport` crate ([`dev/plans/serialport_proposal.md`](dev/plans/serialport_proposal.md)); a no_std control-block export (not found in this repo — unverified); review of the next-steps list in [`STATUS.md`](STATUS.md).
+**Pending Michael decisions:** MT19937 vs ChaCha12; `serialport` crate ([`dev/plans/serialport_proposal.md`](dev/plans/serialport_proposal.md)); a no_std control-block export (not found in this repo — unverified); review of the next-steps list in [`STATUS.md`](STATUS.md).
 
 **Standing rules for agents** (full text below; do not duplicate): feature branches and draft PRs only; never push to `main`; no stacked PRs (base on `main`); match MATLAB unless a major measured performance cost; tests in the same change; update docs and `CHANGELOG.md`; bump the workspace version per observable-behavior PR; notebooks stay under the ~20 s CI budget; no new dependencies without approval. See [Workflow Rules](#workflow-rules) 1–12.
 
@@ -66,9 +65,9 @@ rustlab/
 ├── dev/
 │   └── plans/              # multi-phase development plans (see section below)
 ├── perf/                   # performance benchmarks and reports
-├── examples/               # 103 scripts organised by toolbox (one subdir per toolbox):
+├── examples/               # 114 scripts organised by toolbox (one subdir per toolbox):
 │   ├── language/           # syntax, lambdas, structs, save/load, readtable, TOML, profiling, chat_loop, vectorized_style, seeded_random_loop, logical arrays (19)
-│   ├── math/               # complex basics, trig/special, random, ML activations (4)
+│   ├── math/               # complex basics, trig/special, random, ML activations, Mandelbrot + explorer (9)
 │   ├── linalg/             # eig, matrix_ops, tensor3, rank, roots, linear_algebra, ind2sub (7)
 │   ├── stats/              # stats aggregates, all/any (2)
 │   ├── finance/            # compound growth/CAGR, loan amortization, NPV/IRR, DCF, sensitivity (5)
@@ -641,25 +640,75 @@ git fetch origin && git log HEAD..origin/main --oneline   # must be empty
 If the tree has unrelated in-progress work, pause and surface it to the user
 before continuing.
 
-### 2. Lint and format
+### 2. Lint, format, and warning audit
 
 ```sh
 cargo fmt --all -- --check                          # mandatory — must pass
-cargo clippy --workspace --features viewer          # advisory — review output
+
+# Cargo manifest lints (newer Cargo emits these; older toolchains may stay
+# quiet — still audit by hand). Cover the whole workspace, not only the
+# rustlab binary: unused workspace deps/fields AND per-crate unused deps.
+cargo build --workspace --all-targets --all-features 2>&1 | tee /tmp/rl-manifest.log
+cargo build --release --bin rustlab --features viewer 2>&1 | tee -a /tmp/rl-manifest.log
+cargo build -p rustlab-notebook --features mermaid 2>&1 | tee -a /tmp/rl-manifest.log
+# Fail the release on any Cargo manifest warning (unused workspace deps /
+# package fields, unused per-crate dependencies, …):
+! rg -qi 'unused workspace|unused field|unused dependency|cargo::' /tmp/rl-manifest.log
+
+# rustc warnings must be zero across the configs release / CI use:
+cargo check --workspace --all-targets               # must be warning-free
+cargo check --workspace --all-targets --all-features  # or equivalent feature matrix
+                                                      # (viewer on rustlab/cli+plot;
+                                                      # mermaid on rustlab-notebook)
+cargo test --workspace --profile ci --no-run        # catch test-only rustc warnings
+
+# clippy: must compile (no deny-level errors). Correctness / suspicious lints
+# must be fixed. Style / complexity warnings stay advisory until a dedicated
+# cleanup pass lands `-D warnings`.
+cargo clippy --workspace --all-targets --features viewer
 ```
 
-`cargo fmt --check` must pass with no diff. `cargo clippy` must compile (no
-hard clippy errors), but warnings are currently advisory — the workspace has
-accumulated style/complexity warnings that will be addressed in a dedicated
-cleanup pass. Review clippy output for anything in the `correctness` or
-`suspicious` categories; those must be fixed before release even though the
-overall gate is advisory. Do not silence warnings with `#[allow(...)]` just
-to pass — fix the underlying issue, or add the attribute with a comment
-explaining why it's the correct call (e.g. method name intentionally shadows
-a std trait for API ergonomics).
+`cargo fmt --check` must pass with no diff.
 
-Once the cleanup pass lands, tighten this step to `cargo clippy --workspace
---features viewer -- -D warnings`.
+**Cargo manifests.** Three checks, all mandatory before a release:
+
+1. **Unused workspace deps / package fields.** Root
+   `[workspace.dependencies]` may only list crates that at least one member
+   inherits (`foo.workspace = true` / `{ workspace = true }`). Root
+   `[workspace.package]` may only list fields that members inherit
+   (`field.workspace = true`). Per-crate `description` strings are
+   intentional — do not put `description` in `[workspace.package]` unless
+   every member inherits it. Newer Cargo emits
+   `cargo::unused_workspace_dependencies` /
+   `cargo::unused_workspace_package_fields`.
+2. **Unused per-crate dependencies.** Every entry in a member's
+   `[dependencies]`, `[dev-dependencies]`, and `[build-dependencies]`
+   (including `target.'…'.dependencies`) must be referenced from that
+   crate's `src/`, `tests/`, `benches/`, `examples/`, or `build.rs`. Newer
+   Cargo warns with `cargo::unused_dependencies` (e.g. an unused
+   `tower-http`). Do not drop a dep that is only used behind a feature
+   flag, as a proc-macro / build / test dep, or only via a rename —
+   verify under default features, `--all-features`, and the release
+   feature matrix (`viewer`, `mermaid`) before removing.
+3. **Hand audit on older Cargo.** Toolchains that predate these lints stay
+   quiet; still cross-check root `Cargo.toml` against every
+   `crates/*/Cargo.toml` and grep each declared dep for a real use site.
+
+**rustc.** Treat any `warning:` from the check / test-compile commands above
+as a release blocker (unused code, non-snake_case items, unused imports, …).
+Fix in the same release prep; do not ship with rustc warnings.
+
+**clippy.** Must exit 0 with no deny-level errors (e.g. `approx_constant`,
+`erasing_op`). Review every `correctness` / `suspicious` finding and fix it
+before tagging. Style/complexity warnings (`needless_range_loop`,
+`too_many_arguments`, `redundant_closure`, …) remain advisory until a
+dedicated cleanup pass; do not silence them with bare `#[allow(...)]` —
+fix the underlying issue, or add the attribute with a brief comment
+explaining why it is the correct call (e.g. a method name that intentionally
+shadows a std trait for API ergonomics).
+
+Once the style cleanup pass lands, tighten the clippy line to
+`cargo clippy --workspace --all-targets --features viewer -- -D warnings`.
 
 ### 3. Build and test both feature configurations
 
@@ -1010,8 +1059,8 @@ rustlab run examples/dsp/lowpass.rlab   # must exit 0 with a plot
 - `src/dense_eig/` — hand-rolled dense eigendecomposition behind `eig`, `roots`, `lqr`, `dlqr` and `care` (Golub & Van Loan ch. 7–8; Wilkinson & Reinsch). `mod.rs` dispatches on structure, scales by the largest entry, and normalises eigenvectors (unit 2-norm; complex ones rotated so the largest component is real). `hermitian.rs`: Householder tridiagonalisation, a diagonal phase that makes the tridiagonal real, implicit QL (`tql2`) — real ascending eigenvalues, orthonormal vectors. `real.rs`: `orthes` + Francis double-shift `hqr2` with back substitution — exact conjugate pairs. `complex.rs`: Householder Hessenberg + single-shift complex QR on the active block + triangular back substitution. `balance.rs`: power-of-two diagonal balancing for the two general paths. Every QR iteration deflates on the active unreduced block (block-diagonal input converges block by block) and errors instead of returning an unconverged value (symmetric QL after 30 iterations per eigenvalue; real and complex QR after 60). Tests in `tests.rs`; Octave cases in `tests/octave/` (`eig blockdiag`, `eig huge`, …).
 - `src/sparse_eig/` — hand-rolled sparse eigensolvers (Saad, *Numerical Methods for Large Eigenvalue Problems*, 2011). `lanczos.rs` builds a symmetric tridiagonal `T_m` via Lanczos with full reorthogonalization for Hermitian inputs; `arnoldi.rs` builds an upper-Hessenberg `H_m` via Arnoldi for general inputs; `sym_eig.rs` extracts eigenpairs from the small dense symmetric subproblem via cyclic Jacobi rotations; `hessenberg_eig.rs` does the same for non-symmetric subproblems by calling `dense_eig::eig`. Public `eigs(A, n, which, ...)` and `eigs_gen(A, B, n, which, ...)` entry points dispatch to the appropriate path.
 
-**Feature flags:**
-- `linalg` — enables optional `ndarray-linalg` dependency for future matrix decompositions
+**Feature flags:** none (decompositions are hand-rolled in-tree; do not reintroduce an
+`ndarray-linalg` feature without a Rule 10 trade-off study).
 
 ---
 
@@ -1444,6 +1493,13 @@ primary     = NUMBER | STRING | IDENT
 | `input` | `input(prompt)` / `input(prompt, "s")` | One line from stdin. `"s"` returns text and does not execute it. The other form evaluates one pure expression. EOF is a clean exit (code 0). Refused in a notebook, in watch, and inside `parmap` |
 | `fgetl` | `fgetl(stdin)` | One raw line, or scalar `-1` at EOF. Never executed. Same refusal as `input` |
 | `ischar` | `ischar(x)` | True when `x` is a string |
+| `str2double` | `str2double(s)` | Parse real from string / string array; invalid, empty, or complex → `NaN` (real-only v1) |
+| `strsplit` | `strsplit(s)` / `strsplit(s, delim)` | Split on whitespace or delimiter string / string array → `StringArray` |
+| `strtrim` | `strtrim(s)` | Strip leading/trailing Unicode whitespace (element-wise) |
+| `lower` / `upper` | `lower(s)` / `upper(s)` | Case fold (element-wise on string arrays) |
+| `contains` | `contains(s, pat [, "IgnoreCase", tf])` | Substring test → `bool` / logical row |
+| `startsWith` / `endsWith` | `startsWith(s, pre)` / `endsWith(s, suf)` | Affix tests; same `"IgnoreCase"` option as `contains` |
+| `strfind` | `strfind(s, pat)` | 1-based start indices of all overlapping matches as a real row (`[]` if none); scalar strings only in v1 |
 | `logical` | `logical(x)` | Scalar `bool`, or a logical array. Exact 0 is false; any other real, including `NaN`, is true. Nonzero imag is an error |
 | `islogical` | `islogical(x)` | True for a scalar bool and for a logical array. False for numeric 0/1 |
 | `and` / `or` / `xor` | `and(a, b)` | Element-wise logical ops. Shapes match, or one side is scalar. Two scalars stay `bool`. `&&` / `||` stay short-circuit |
@@ -1750,9 +1806,12 @@ Window names: `"hann"`, `"hamming"`, `"blackman"`, `"rectangular"`, `"kaiser"`
 
 ### Add matrix decompositions (future)
 
-1. Create `crates/rustlab-linalg/` depending on `rustlab-core` with `linalg` feature
+Prefer extending the in-tree hand-rolled solvers (`dense_eig`, `sparse_eig`,
+QR / SVD paths) under Rule 10. If a new crate is warranted:
+
+1. Create `crates/rustlab-linalg/` depending on `rustlab-core` only
 2. Implement `Decomposable` + the appropriate marker trait on `CMatrix`
-3. Enable feature in workspace: `rustlab-core = { ..., features = ["linalg"] }`
+3. Do not pull in BLAS/LAPACK wrappers without a written Rule 10 trade-off
 
 ---
 

@@ -27,6 +27,7 @@ pub mod sparam_analysis;
 pub mod sparam_conv;
 pub(crate) mod sparse_auto;
 pub(crate) mod sparse_chol;
+pub(crate) mod strings;
 pub(crate) mod subscript;
 pub mod table;
 pub(crate) mod tensor3_lift;

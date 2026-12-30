@@ -484,7 +484,7 @@ mod tests {
         let mut app = ViewerApp::new(rx);
 
         // Connection A — first rustlab session, a heatmap figure.
-        let id_a = (111u32 << 16) | 0; // local counter 0, like the first figure
+        let id_a = 111u32 << 16; // PID prefix | local counter 0
         tx.send(ViewerMsg::FigureOpen {
             id: id_a,
             rows: 1,
@@ -512,7 +512,7 @@ mod tests {
 
         // Connection B — a second rustlab session connects (same local
         // counter 0, different PID prefix) and opens a surface figure.
-        let id_b = (222u32 << 16) | 0;
+        let id_b = 222u32 << 16; // PID prefix | local counter 0
         tx.send(ViewerMsg::FigureOpen {
             id: id_b,
             rows: 1,
@@ -551,7 +551,7 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let mut app = ViewerApp::new(rx);
 
-        let id_a = (111u32 << 16) | 0;
+        let id_a = 111u32 << 16; // PID prefix | local counter 0
         tx.send(ViewerMsg::FigureOpen {
             id: id_a,
             rows: 1,
@@ -569,7 +569,7 @@ mod tests {
         assert_eq!(app.figures.len(), 1);
 
         // New session connects: Reset wipes everything, then opens its own.
-        let id_b = (222u32 << 16) | 0;
+        let id_b = 222u32 << 16; // PID prefix | local counter 0
         tx.send(ViewerMsg::Reset).unwrap();
         tx.send(ViewerMsg::FigureOpen {
             id: id_b,

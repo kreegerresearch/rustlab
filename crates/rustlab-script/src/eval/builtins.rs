@@ -288,6 +288,16 @@ impl BuiltinRegistry {
         // I/O
         r.register("print", builtin_print);
         r.register("ischar", builtin_ischar);
+        // String / parsing (Phase 1 — interactive_plotting_and_strings.md)
+        r.register("str2double", super::strings::builtin_str2double);
+        r.register("strsplit", super::strings::builtin_strsplit);
+        r.register("strtrim", super::strings::builtin_strtrim);
+        r.register("lower", super::strings::builtin_lower);
+        r.register("upper", super::strings::builtin_upper);
+        r.register("contains", super::strings::builtin_contains);
+        r.register("startsWith", super::strings::builtin_starts_with);
+        r.register("endsWith", super::strings::builtin_ends_with);
+        r.register("strfind", super::strings::builtin_strfind);
         // The evaluator intercepts these before the stub runs. The stub
         // exists so the name is a real builtin (help, purity, feval).
         r.register("input", builtin_line_io_unreachable);

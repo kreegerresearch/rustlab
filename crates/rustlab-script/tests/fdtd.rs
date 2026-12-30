@@ -1090,14 +1090,11 @@ szE = size(Eth); ntf = fdtd_info(sim).ntff;
         Some(Value::Tensor3(t)) => t[[0, 1, 2]],
         other => panic!("Etheta: {other:?}"),
     };
-    assert_eq!(
-        got.re.to_bits(),
-        ff.e_theta[(0 * 2 + 1) * 3 + 2].re.to_bits()
-    );
-    assert_eq!(
-        got.im.to_bits(),
-        ff.e_theta[(0 * 2 + 1) * 3 + 2].im.to_bits()
-    );
+    // Flat index for (theta, phi, freq) = (0, 1, 2) with n_phi=2, n_freq=3:
+    // (ith * n_phi + iphi) * n_freq + ifreq = (0*2+1)*3+2 = 5.
+    let idx = 5usize;
+    assert_eq!(got.re.to_bits(), ff.e_theta[idx].re.to_bits());
+    assert_eq!(got.im.to_bits(), ff.e_theta[idx].im.to_bits());
 }
 
 #[test]
