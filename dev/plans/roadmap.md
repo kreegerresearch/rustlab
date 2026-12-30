@@ -63,6 +63,7 @@
 | C13 | Notebook follow-ups P1 (snapshot memory cap) and P3 (`strip_render_artifacts` single pass) | Renderer memory / speed | Low | `dev/plans/notebook_followups_2026_05_16.md` | Deferred until profiling justifies. |
 | C14 | Persistent function cache Phase 6 polish (`#[memoize]`, `%%cache`, zstd, per-function hashing) | Cache ergonomics | Low | `dev/plans/persistent_function_cache.md` | None blocking. |
 | C15 | Interactive plotting + strings: `imagesc(x,y,C)`, `text`, string builtins, `ginput` | Mandelbrot / EM world-axes plots; click-to-pick in viewer | High | `dev/plans/interactive_plotting_and_strings.md` | Plan only (emerged from PR #213). Four independent PRs; no code until Michael approves decisions in that file. |
+| C16 | System identification / linear surrogate pipeline (MATLAB SysID basics) | Data → ARX/PEM/tfest/n4sid → compare/resid → control hand-off | Medium–High | `dev/plans/system_identification.md` | Design only; explicit go required before Phase 1. |
 
 ## Tier D — Stretch / research (defer or redefine)
 
